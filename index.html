@@ -1,0 +1,1720 @@
+<!DOCTYPE html>
+<html lang="ja"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0e1522"><link rel="manifest" href="manifest.webmanifest">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="陥没3D">
+<link rel="apple-touch-icon" href="icon-192.png">
+<title>道路陥没・状況評価（3D歩行版）</title>
+<meta name="claude:search" content="消防の救助隊向けの道路陥没の状況評価訓練。3Dの現場を目線の高さで自由に歩き、物に触れて調べ、近づき方などを決めて記録に残す。スマホでは左下のスティックで歩き、傾けて見回せる。">
+<script>(function(){var v=Date.now();document.write('<script src="scenario_v2.js?v='+v+'"><\/script>');document.write('<script src="scene_data.js?v='+v+'"><\/script>');})();</script>
+<style>
+:root{ --bg:#0e1522; --panel:#141d2c; --panel2:#1b2638; --line:#27354a; --text:#e6edf6; --dim:#9fb0c5; --acc:#f4a259; --acc2:#3a2a15; --ok:#5ec27a; --sans:"Hiragino Sans","Noto Sans JP",sans-serif; }
+*{ box-sizing:border-box; }
+html,body{ height:100%; margin:0; background:var(--bg); color:var(--text); font-family:var(--sans); overflow:hidden; }
+#stage{ position:fixed; inset:0; }
+#stage iframe{ width:100%; height:100%; border:0; display:block; }
+/* 上：現在地と経過 */
+#hud{ position:fixed; top:0; left:0; right:0; display:flex; justify-content:space-between; align-items:center;
+  padding:10px 16px; background:linear-gradient(#0e1522ee, #0e152200); pointer-events:none; z-index:5; }
+#hud > *{ pointer-events:auto; }
+.where{ font-size:.92rem; font-weight:600; letter-spacing:.04em; }
+.where small{ display:block; font-size:.72rem; color:var(--dim); font-weight:400; letter-spacing:.1em; }
+.hud-r{ display:flex; gap:8px; align-items:center; }
+.pill{ padding:7px 14px; background:#141d2ccc; border:1px solid var(--line); border-radius:20px; font-size:.8rem; color:var(--text); cursor:pointer; font-family:var(--sans); }
+.pill:hover{ border-color:var(--acc); }
+.pill b{ color:var(--acc); }
+.dd{ position:relative; }
+.menu{ display:none; position:absolute; top:40px; right:0; min-width:280px; background:#141d2cf6; border:1px solid var(--line); border-radius:10px; padding:6px; box-shadow:0 12px 40px #0008; z-index:6; max-height:calc(100vh - 64px); overflow-y:auto; overscroll-behavior:contain; }
+.menu.open{ display:block; }
+.mi{ display:block; width:100%; text-align:left; padding:9px 12px; margin:2px 0; background:none; border:none; border-left:3px solid var(--acc); border-radius:6px; color:var(--text); font-family:var(--sans); font-size:.84rem; cursor:pointer; }
+.mi:hover{ background:var(--panel2); }
+.mi.done{ border-left-color:var(--ok); }
+.mi span{ display:block; font-size:.72rem; color:var(--dim); }
+.mg{ font-size:.7rem; color:var(--dim); padding:8px 12px 2px; letter-spacing:.04em; }
+.mi.lock{ border-left-color:var(--line); color:var(--dim); cursor:default; }
+.pill.go{ background:var(--acc); color:#1a1006; border-color:var(--acc); font-weight:600; }
+/* 自由に歩く：左下のスティックと「傾き」ボタン（スマホ版） */
+#joy{ display:none; position:fixed; left:calc(18px + env(safe-area-inset-left)); bottom:calc(96px + env(safe-area-inset-bottom)); width:124px; height:124px; border-radius:50%;
+  background:#141d2c99; border:1px solid var(--line); z-index:6; touch-action:none; user-select:none; -webkit-user-select:none; }
+#joyK{ position:absolute; left:50%; top:50%; width:54px; height:54px; margin:-27px 0 0 -27px; border-radius:50%; background:#f4a259cc; border:1px solid var(--acc); pointer-events:none; }
+#joy small{ position:absolute; left:0; right:0; top:-20px; text-align:center; font-size:.68rem; color:var(--dim); pointer-events:none; }
+#gyB{ display:none; position:fixed; left:calc(152px + env(safe-area-inset-left)); bottom:calc(100px + env(safe-area-inset-bottom)); z-index:6; }
+#gyB.on{ background:var(--acc); color:#1a1006; border-color:var(--acc); font-weight:600; }
+body.freewalk #joy, body.freewalk #gyB.can{ display:block; }
+
+body.freewalk.inview #joy, body.freewalk.fwbusy #joy{ display:none; }
+/* 下：ヒントと移動 */
+#foot{ position:fixed; left:0; right:0; bottom:0; padding:12px 16px 14px; display:flex; justify-content:space-between; align-items:flex-end; gap:12px;
+  background:linear-gradient(#0e152200, #0e1522ee); pointer-events:none; z-index:5; }
+#foot > *{ pointer-events:auto; }
+.hint{ font-size:.82rem; color:var(--dim); max-width:52%; line-height:1.7; }
+.moves{ display:flex; gap:6px; flex-wrap:wrap; justify-content:flex-end; }
+.mv{ padding:8px 14px; background:#141d2ccc; border:1px dashed var(--line); border-radius:8px; font-size:.8rem; color:var(--text); cursor:pointer; font-family:var(--sans); }
+.mv:hover{ border-color:var(--acc); }
+.mv.locked{ opacity:.45; cursor:not-allowed; }
+.mv small{ display:block; font-size:.68rem; color:var(--dim); }
+/* 動詞の吹き出し（クリック位置に） */
+#verb{ position:fixed; z-index:8; display:none; min-width:220px; max-width:320px; background:#141d2cf2; border:1px solid var(--acc); border-radius:12px; padding:12px 14px; box-shadow:0 12px 40px #0008; }
+#verb .vt{ font-size:.86rem; font-weight:600; margin-bottom:8px; }
+#verb button{ display:block; width:100%; text-align:left; padding:9px 12px; margin:4px 0; background:var(--panel2); border:1px solid var(--line); border-radius:8px; color:var(--text); font-family:var(--sans); font-size:.84rem; cursor:pointer; }
+#verb button:hover{ border-color:var(--acc); }
+#verb button.done{ opacity:.5; }
+#verb button.done::after{ content:'　済'; color:var(--ok); font-size:.72rem; }
+#verb .x{ position:absolute; top:6px; right:10px; background:none; border:none; color:var(--dim); font-size:1rem; width:auto; padding:2px 6px; margin:0; }
+/* 結果（見えたこと） */
+#result{ position:fixed; left:50%; bottom:90px; transform:translateX(-50%); z-index:7; display:none; width:min(640px, 92vw);
+  background:#141d2cf4; border:1px solid var(--line); border-left:3px solid var(--ok); border-radius:10px; padding:14px 18px; font-size:.9rem; line-height:1.9; box-shadow:0 12px 40px #0008; }
+#result.with-photo{ bottom:auto; top:50%; transform:translate(-50%,-50%); width:min(900px, 94vw); max-height:88vh; overflow-y:auto; }
+#result .ph{ margin:6px 0 10px; border-radius:8px; overflow:hidden; background:#000; }
+#result .ph img{ display:block; width:100%; max-height:62vh; object-fit:contain; }
+#result .who{ font-size:.7rem; letter-spacing:.14em; color:var(--acc); display:block; margin-bottom:4px; }
+#result .phnav{ margin-top:8px; display:flex; flex-wrap:wrap; gap:6px; align-items:center; font-size:.76rem; color:var(--dim); }
+#result .phnav button{ padding:5px 11px; background:var(--panel2); border:1px solid var(--line); border-radius:20px; color:var(--text); font-family:var(--sans); font-size:.78rem; cursor:pointer; }
+#result .phnav button:hover{ border-color:var(--acc); }
+#result .ok{ margin-top:10px; padding:8px 18px; background:var(--acc); color:#1a1006; border:none; border-radius:8px; font-family:var(--sans); font-weight:600; cursor:pointer; }
+/* ログ（右からスライド） */
+#book{ position:fixed; top:0; right:0; bottom:0; width:min(420px, 92vw); background:#141d2cf8; border-left:1px solid var(--line); z-index:9;
+  transform:translateX(100%); transition:transform .25s ease; display:flex; flex-direction:column; }
+#book.open{ transform:none; }
+#book header{ padding:14px 18px; border-bottom:1px solid var(--line); display:flex; justify-content:space-between; align-items:center; }
+#book header b{ font-size:.92rem; letter-spacing:.06em; }
+#book .body{ flex:1; overflow-y:auto; padding:14px 18px; }
+.ent{ padding:9px 0; border-bottom:1px solid var(--line); font-size:.84rem; line-height:1.8; }
+.ent .k{ color:var(--acc); font-size:.74rem; letter-spacing:.06em; display:block; }
+.phl{ margin-left:6px; padding:1px 8px; border:1px solid var(--acc); border-radius:20px; cursor:pointer; font-size:.68rem; }
+.ent.dec{ border-left:3px solid var(--acc); padding-left:10px; }
+.ent.coord{ border-left:3px solid #6fb3e0; padding-left:10px; }
+.ent.ask{ border-left:3px solid #8fd0a8; padding-left:10px; }
+.ent.note{ border-left:3px dashed var(--dim); padding-left:10px; }
+.ent.report{ border-left:3px solid #b59cf0; padding-left:10px; }
+.ent.report .k{ color:#cbb8ff; }
+.rep3{ display:grid; grid-template-columns:5.5em 1fr; gap:2px 10px; margin-top:2px; }
+.rep3 .rl{ color:var(--dim); font-size:.78rem; }
+.repf{ display:grid; grid-template-columns:1fr; gap:8px; margin-top:6px; }
+.repf label{ display:block; font-size:.76rem; color:var(--dim); margin-bottom:2px; }
+.repf label b{ color:var(--text); font-size:.84rem; margin-right:6px; }
+#decide .repf textarea{ min-height:44px; }
+.ent .why{ color:var(--dim); font-size:.8rem; }
+.ent .why::before{ content:'なぜ：'; color:var(--acc); }
+.ent .based{ color:var(--dim); font-size:.78rem; }
+.ent .based::before{ content:'根拠：'; color:var(--ok); }
+.ent .unk{ color:var(--dim); font-size:.78rem; } .ent .unk b{ font-weight:400; color:var(--acc); }
+/* 決める（中央のカード） */
+#decide{ position:fixed; inset:0; z-index:10; display:none; background:#0e1522cc; overflow-y:auto; padding:40px 16px; }
+#decide{ padding:18px 16px; }
+#decide .card{ max-width:720px; margin:0 auto; background:var(--panel); border:1px solid var(--acc); border-radius:14px; padding:18px 22px; }
+#decide .card.wide{ max-width:980px; }
+.cols{ display:grid; grid-template-columns:1fr 1fr; gap:14px; }
+.cols textarea{ min-height:56px; }
+.exs{ max-height:78px; overflow-y:auto; }
+.evibox{ max-height:min(30vh,220px); overflow-y:auto; border:1px solid var(--line); border-radius:8px; padding:4px 6px; }
+.row2{ display:flex; gap:10px; align-items:center; margin-top:12px; flex-wrap:wrap; }
+.row2 input{ flex:1; min-width:200px; }
+@media (max-width:760px){ .cols{ grid-template-columns:1fr; } }
+#decide h3{ margin:0 0 6px; font-size:1.05rem; }
+#decide .lab{ font-size:.82rem; color:var(--dim); margin:14px 0 6px; }
+#decide textarea,#decide input[type=text]{ width:100%; padding:10px 13px; background:var(--panel2); border:1px solid var(--line); color:var(--text); border-radius:8px; font-family:var(--sans); font-size:.88rem; }
+#decide textarea{ min-height:64px; resize:vertical; }
+.ex{ display:inline-block; padding:5px 11px; margin:3px 4px 3px 0; background:var(--panel2); color:var(--dim); border:1px solid var(--line); border-radius:20px; font-size:.76rem; cursor:pointer; }
+.ex:hover{ border-color:var(--acc); color:var(--text); }
+.evi{ display:flex; gap:8px; align-items:flex-start; padding:8px 10px; margin:4px 0; background:var(--panel2); border:1px solid var(--line); border-radius:8px; font-size:.82rem; line-height:1.6; cursor:pointer; }
+.evi input{ margin-top:3px; }
+.evi.on{ border-color:var(--ok); }
+.evi .k2{ color:var(--acc); font-size:.72rem; display:block; }
+.echips{ display:flex; flex-wrap:wrap; gap:6px; }
+.echip{ padding:6px 12px; background:var(--panel2); border:1px solid var(--line); border-radius:20px; font-size:.8rem; cursor:pointer; color:var(--text); user-select:none; }
+.echip.on{ border-color:var(--ok); background:#1d3a2a; }
+.echip.ev{ border-color:#e5484d66; }
+.evifull{ font-size:.8rem; color:var(--dim); line-height:1.7; min-height:1.2em; margin-top:6px; }
+.whybox{ width:100%; }
+.btnrow{ display:flex; gap:10px; margin-top:16px; flex-wrap:wrap; }
+.btn{ padding:11px 20px; background:var(--acc); color:#1a1006; border:none; border-radius:9px; font-family:var(--sans); font-weight:600; font-size:.9rem; cursor:pointer; }
+.btn.sub{ background:var(--panel2); color:var(--text); border:1px solid var(--line); font-weight:400; }
+.radio{ display:flex; gap:8px; flex-wrap:wrap; }
+.radio label{ padding:8px 16px; background:var(--panel2); border:1px solid var(--line); border-radius:8px; font-size:.86rem; cursor:pointer; }
+.radio label.on{ border-color:var(--acc); background:var(--acc2); }
+/* （未使用） */
+.declist{ padding:10px 18px 18px; border-top:1px solid var(--line); }
+.declist .t{ font-size:.72rem; letter-spacing:.12em; color:var(--dim); margin-bottom:6px; }
+.dbtn{ display:inline-block; padding:6px 11px; margin:3px 4px 3px 0; background:var(--panel2); border:1px solid var(--line); border-left:3px solid var(--acc); border-radius:7px; font-size:.78rem; cursor:pointer; color:var(--text); }
+.dbtn.done{ opacity:.6; }
+/* 順を追って進む：右の欄 */
+#guide{ display:none; position:fixed; top:56px; right:0; bottom:0; width:min(380px, 92vw); z-index:6;
+  background:#141d2cf2; border-left:1px solid var(--line); overflow-y:auto; padding:16px 18px; }
+body.guided #guide{ display:block; }
+body.guided #hud .dd, body.guided #foot .moves{ display:none; }   /* 手順の時は、メニューと移動は欄から */
+body.guided #hud{ right:min(380px, 92vw); }
+.gstep{ font-size:.72rem; letter-spacing:.14em; color:var(--acc); }
+.gask{ margin:6px 0 12px; padding:12px 14px; background:var(--panel2); border:1px solid var(--line); border-radius:2px 12px 12px 12px; font-size:.88rem; line-height:1.8; }
+.gask::before{ content:'隊員'; display:block; font-size:.68rem; letter-spacing:.14em; color:var(--acc); margin-bottom:3px; }
+.gcmd{ display:block; width:100%; text-align:left; padding:10px 13px; margin:5px 0; background:var(--panel2); border:1px solid var(--line); border-radius:8px; color:var(--text); font-family:var(--sans); font-size:.86rem; cursor:pointer; }
+.gcmd:hover{ border-color:var(--acc); }
+.gcmd.done{ opacity:.6; border-color:var(--ok); }
+.gcmd.done::after{ content:'　✓'; color:var(--ok); }
+.gcmd.dec{ border-left:3px solid var(--acc); }
+.gnext{ margin-top:14px; }
+.gnext .btn{ width:100%; }
+.gnote{ font-size:.78rem; color:var(--dim); line-height:1.7; margin-top:8px; }
+/* 導入・終了 */
+#intro,#end{ position:fixed; inset:0; z-index:20; background:var(--bg); overflow-y:auto; padding:40px 20px; }
+#end.side{ right:auto; width:min(560px, 52vw); background:#0e1522f2; border-right:1px solid var(--line); padding:28px 22px; }
+#end.side .wrap{ max-width:none; }
+@media (max-width:900px){ #end.side{ width:100%; } }
+.wrap{ max-width:760px; margin:0 auto; }
+.modes{ display:flex; gap:12px; flex-wrap:wrap; margin-top:14px; }
+.mode{ flex:1 1 280px; text-align:left; padding:16px 18px; background:var(--panel2); color:var(--text); border:1px solid var(--line); border-radius:10px; font-family:var(--sans); cursor:pointer; }
+.mode:hover{ border-color:var(--acc); }
+.mode b{ display:block; font-size:.95rem; margin-bottom:6px; }
+.mode span{ font-size:.8rem; color:var(--dim); line-height:1.7; }
+h1{ font-size:1.5rem; margin:0 0 8px; }
+.lead{ color:var(--dim); line-height:1.9; }
+details.univ{ margin:8px 0; padding:10px 14px; background:var(--panel); border:1px solid var(--line); border-radius:9px; }
+details.univ summary{ cursor:pointer; font-size:.86rem; }
+details.univ ul{ margin:8px 0 0; padding-left:18px; font-size:.82rem; color:var(--dim); line-height:1.8; }
+.sec{ margin:18px 0; padding:14px 18px; background:var(--panel); border:1px solid var(--line); border-radius:10px; }
+.sec h3{ margin:0 0 8px; font-size:.95rem; }
+.sec.save{ border-color:var(--acc); }
+.sec.save select{ padding:8px 12px; background:var(--panel2); border:1px solid var(--line); color:var(--text); border-radius:8px; font-family:var(--sans); }
+.unseen{ color:var(--dim); font-size:.84rem; }
+.save-box{ margin:18px 0; padding:14px 18px; background:var(--panel); border:1px solid var(--acc); border-radius:10px; }
+.save-box p{ font-size:.82rem; color:var(--dim); margin:4px 0 0; }
+.save-box select, .save-box input{ padding:8px 12px; background:var(--panel2); border:1px solid var(--line); color:var(--text); border-radius:8px; font-family:var(--sans); }
+.convo{ max-height:min(40vh,300px); overflow-y:auto; border:1px solid var(--line); border-radius:8px; padding:8px 10px; margin:6px 0 10px; }
+.convo .qa{ margin:0 0 10px; } .convo .q{ font-size:.8rem; color:var(--dim); } .convo .q::before{ content:'聞いた：'; } .convo .a{ font-size:.9rem; line-height:1.7; }
+#scan{ position:fixed; inset:0; z-index:12; display:none; align-items:center; justify-content:center; background:#0e1522e8; }
+#scan .box{ display:flex; gap:18px; width:min(900px,94vw); max-height:88vh; background:var(--panel); border:1px solid var(--acc); border-radius:14px; padding:18px 22px; }
+#scan .bcol{ position:relative; width:200px; flex:none; } #scan .bcol svg{ display:block; width:100%; }
+#scan .sline{ position:absolute; left:-6px; right:-6px; height:2px; background:var(--acc); box-shadow:0 0 14px var(--acc); top:0; }
+#scan .fcol{ flex:1; overflow-y:auto; } #scan .fcol h3{ margin:0 0 8px; font-size:1rem; }
+#scan .zf{ margin:0 0 10px; font-size:.9rem; line-height:1.7; } #scan .zf b{ display:block; font-size:.74rem; color:var(--acc); letter-spacing:.08em; }
+@media (max-width:700px){ #scan .box{ flex-direction:column; } #scan .bcol{ width:120px; margin:0 auto; } }
+#verb{ max-height:calc(100vh - 80px); overflow-y:auto; } #verb .vt + button{ margin-top:0; } #verb .vt.more{ margin-top:12px; padding-top:10px; border-top:1px solid var(--line); }
+.needl{ margin:8px 0 0; } .needl button{ display:block; width:100%; text-align:left; margin:6px 0; padding:9px 12px; background:var(--panel2); border:1px solid var(--line); border-radius:8px; color:var(--text); font-family:var(--sans); font-size:.86rem; cursor:pointer; }
+.needl button:hover{ border-color:var(--acc); } .needl button.done{ opacity:.55; } .needl button.done::after{ content:'　決めた'; color:var(--ok); font-size:.74rem; }
+.selrow{ font-size:.84rem; color:var(--dim); margin:10px 0 0; } .selrow select{ padding:4px 8px; background:var(--panel2); color:var(--text); border:1px solid var(--line); border-radius:6px; font-family:var(--sans); }
+.save-box .row2 input#save-no{ flex:0 0 90px; width:90px; min-width:0; font-size:1rem; text-align:center; }
+.cov{ display:flex; flex-wrap:wrap; gap:6px; }
+.cv{ padding:6px 12px; border-radius:20px; font-size:.8rem; background:var(--panel2); border:1px solid var(--line); color:var(--dim); }
+.cv.on{ border-color:var(--ok); color:var(--ok); }
+.tags{ display:flex; flex-wrap:wrap; gap:4px; margin-top:6px; }
+.tg{ padding:3px 9px; border-radius:20px; font-size:.72rem; background:var(--panel2); border:1px solid var(--line); color:var(--dim); cursor:pointer; }
+.tg.on{ border-color:var(--ok); color:var(--text); }
+.tg input{ display:none; }
+@media (max-width:700px){ .hint{ display:none; } #result{ bottom:70px; } }
+/* 状況付与 */
+#evcard{ position:fixed; inset:0; z-index:12; display:none; background:#0e1522cc; overflow-y:auto; padding:18px 16px; }
+#evcard .card{ max-width:720px; margin:6vh auto 0; background:var(--panel); border:2px solid #e5484d; border-radius:14px; padding:18px 22px; }
+#evcard .evk{ font-size:.74rem; letter-spacing:.14em; color:#ff8a8d; }
+#evcard h3{ margin:4px 0 8px; font-size:1.15rem; }
+#evcard .evt{ font-size:.95rem; line-height:1.9; }
+#evcard .ph{ margin:8px 0; border-radius:8px; overflow:hidden; background:#000; } #evcard .ph img{ display:block; width:100%; max-height:46vh; object-fit:contain; }
+#evcard input[type=text]{ width:100%; padding:10px 13px; background:var(--panel2); border:1px solid var(--line); color:var(--text); border-radius:8px; font-family:var(--sans); font-size:.88rem; }
+#evcard .lab{ font-size:.82rem; color:var(--dim); margin:14px 0 6px; }
+.ent.event{ border-left:3px solid #e5484d; padding-left:10px; }
+.ent.event .k{ color:#ff8a8d; }
+.ent.resp{ border-left:3px solid #e5484d; padding-left:10px; }
+.ent.cue{ border-left:3px solid #e5484d; padding-left:10px; } .ent.cue .k{ color:#ff8a8d; }
+/* 結果（行動に現場が応える） */
+#occard{ position:fixed; inset:0; z-index:12; display:none; background:#0e1522cc; overflow-y:auto; padding:18px 16px; }
+#occard .card{ max-width:720px; margin:6vh auto 0; background:var(--panel); border:2px solid #e8b931; border-radius:14px; padding:18px 22px; }
+#occard .evk{ font-size:.74rem; letter-spacing:.14em; color:#f2cf5b; }
+#occard h3{ margin:4px 0 8px; font-size:1.15rem; }
+#occard .evt{ font-size:.95rem; line-height:1.9; margin:0 0 6px; }
+.trg{ margin:10px 0 0; padding:8px 12px; border-radius:8px; background:var(--panel2); font-size:.86rem; line-height:1.7; color:var(--dim); }
+.trg b{ color:var(--text); }
+.ent.outcome{ border-left:3px solid #e8b931; padding-left:10px; }
+.ent.outcome .k{ color:#f2cf5b; }
+#clock{ display:none; }
+body.showclock #clock{ display:inline-block; }
+.optrow{ margin-top:16px; font-size:.84rem; color:var(--dim); }
+.optrow label{ cursor:pointer; }
+#toast{ position:fixed; left:50%; top:64px; transform:translate(-50%,-8px); background:#1d2a3a; color:#e6edf6; border:1px solid #f4a259; border-radius:10px; padding:8px 14px; font-size:.86rem; z-index:60; opacity:0; pointer-events:none; transition:opacity .25s, transform .25s; max-width:90vw; }
+#toast.on{ opacity:1; transform:translate(-50%,0); }
+.needl .nq{ display:block; font-size:.72rem; opacity:.75; font-weight:400; margin-top:2px; }
+#sndB.off{ opacity:.55; }
+/* スマホ縦向き：上のボタンは小さく、下の移動は横に1列（はみ出す分は横にずらす） */
+@media (max-width:600px){
+  #hud{ padding:8px 10px; align-items:flex-start; gap:8px; }
+  .where{ font-size:.8rem; white-space:nowrap; }
+  .hud-r{ flex-wrap:wrap; justify-content:flex-end; gap:5px; }
+  .pill{ white-space:nowrap; padding:6px 10px; font-size:.72rem; }
+  #foot{ flex-direction:column; align-items:stretch; gap:6px; padding:8px 10px calc(10px + env(safe-area-inset-bottom)); }
+  .hint{ max-width:none; font-size:.7rem; line-height:1.5; }
+  .moves{ flex-wrap:nowrap; overflow-x:auto; justify-content:flex-start; scrollbar-width:none; }
+  .moves::-webkit-scrollbar{ display:none; }
+  .mv{ white-space:nowrap; flex:0 0 auto; padding:7px 11px; font-size:.74rem; }
+  .mv small{ font-size:.64rem; }
+  #joy{ bottom:calc(132px + env(safe-area-inset-bottom)); width:116px; height:116px; }
+  #gyB{ left:calc(18px + env(safe-area-inset-left)); bottom:calc(282px + env(safe-area-inset-bottom)); }
+}
+</style></head>
+<body>
+<div id="stage"></div>
+<div id="hud">
+  <div class="where"><small>今いる場所</small><span id="where">到着位置</span></div>
+  <div class="hud-r">
+    <div class="dd"><button class="pill" onclick="toggleHQ()">指揮本部 <b id="repN">0</b></button><div id="hqmenu" class="menu"></div></div>
+    <div class="dd"><button class="pill" onclick="toggleDec()">決定 <b id="decN">0</b>/<span id="decT">0</span></button><div id="decmenu" class="menu"></div></div>
+    <div hidden><b id="askN">0</b><b id="coN">0</b><span id="coT">0</span><div id="askmenu" class="menu"></div><div id="comenu" class="menu"></div></div>
+    <button class="pill" onclick="toggleBook()">ログ <b id="bookN">1</b></button>
+    <button class="pill" id="sndB" onclick="toggleSnd()" style="display:none" title="音を出す・消す">音 あり</button>
+    <span class="pill" id="clock" title="開始からの経過時間">経過 <b id="clockT">0:00</b></span>
+    <button class="pill" onclick="openNote()">書き留める</button>
+    <button class="pill go" onclick="finish()">救助活動に移る</button>
+  </div>
+</div>
+<div id="foot">
+  <div class="hint" id="hint">光っている物に触れると、調べ方が出る。</div>
+  <div class="moves" id="moves"></div>
+</div>
+<div id="joy"><small>押したまま動かすと歩く</small><div id="joyK"></div></div>
+<button class="pill" id="gyB" onclick="toggleGyro()">傾きで見る</button>
+<div id="verb"></div>
+<div id="result"></div>
+<aside id="book">
+  <header><b>ログ</b><button class="pill" onclick="toggleBook()">閉じる</button></header>
+  <div class="body" id="bookBody"></div>
+</aside>
+<aside id="guide"><div id="guideBody"></div></aside>
+<div id="decide"></div>
+<div id="evcard"></div>
+<div id="scan"><div class="box"><div class="bcol" id="scanBody"></div><div class="fcol" id="scanFind"></div></div></div>
+<div id="occard"></div>
+<div id="intro"><div class="wrap">
+  <h1 id="ttl"></h1><p class="lead" id="lead"></p>
+  <p class="lead">正解はない。<b>触った物はログに残り、触らなかった物は残らない。</b>決める時は、ログの中から根拠を選ぶ。</p>
+  <div class="modes">
+    <button class="mode" onclick="start('guided')"><b>1　順を追って進む</b><span>根拠を問う。隊員が手順を示す。各段階で、何を根拠にしたかをログから選ぶ。</span></button>
+    <button class="mode" onclick="start('free')"><b>2　順番は自分で決める</b><span>流れを問う。やること・決めることは並ぶ。何を先にするかは自分で。</span></button>
+    <button class="mode" onclick="start('hidden')"><b>3　やることも自分で見つける</b><span>気づきを問う。項目は出ない。何を確かめ、何を決めるべきかを自分で。終わると、書いたものが項目に当てはめて示される。</span></button>
+  </div>
+  <p class="lead" id="evnote" style="font-size:.84rem;margin-top:14px"></p>
+  <div class="optrow" id="optevrow" style="display:none"><label><input type="checkbox" id="optev"> 途中で状況を変える（状況付与）。2と3だけ。時間がたつと現場が変わり、全員に同じ変化を知らせる。初めての時は、外したままでよい</label></div>
+  <div class="optrow"><label><input type="checkbox" id="optsnd" checked> 音を出す（街・エンジン・水・土・ひび・ガス検知器。イヤホンかスピーカーで。途中で右上の「音」で消せる）</label></div>
+  <div class="optrow"><label><input type="checkbox" id="optfree" checked> 自由に歩く（2と3だけ。左下のスティックで歩き、スマホは傾けて見回せる。縁の線から先は、近づき方を決めてから）</label></div>
+  <div class="optrow"><label><input type="checkbox" id="optclock"> 経過時間を画面に出す（出さなくても記録には残る）</label></div>
+  <p class="lead" style="font-size:.8rem;margin-top:14px"><a href="summary_v2.html" style="color:var(--acc)">まとめ画面（保存した記録を並べて比べる）</a></p>
+  <p class="lead" style="font-size:.72rem;opacity:.55;margin-top:18px">道路陥没・状況評価訓練　版 2.1-3D歩行（2026-12-20・スマホ版）</p>
+</div></div>
+<div id="end" style="display:none"></div>
+
+<script>
+const TOOL_VER='2.1-walk';   // 訓練の画面の版（よその所属に渡す時、どの版かを言えるように。記録にも残す）
+const S=SCENARIO; let T0=Date.now();
+const SPEED=Math.max(1, parseFloat(new URLSearchParams(location.search).get('speed'))||1);   // 動作確認用：時間を早める
+const nowT=()=>(Date.now()-T0)*SPEED;   // 開始からの経過（ms）。通常は実時間
+const state={ no:1, mode:'free', hidden:false, guided:false, step:0, at:'arrival', approached:false, flags:{}, book:[], dec:{}, open:null, pickKey:null, evac:false,
+  evT0:null, evDone:[], evQueue:false, evOn:false };
+const JP=Object.assign({arrival:'到着位置',edge:'陥没部の縁',N:'北側',E:'東側',S:'南側',W:'西側'}, S.spotNames||{});
+/* 要救助者の所見のパターンと、毎回かわる物（救助の訓練と同じ）。隊でそろえる時は、始める前に番号を選ぶ */
+let PATIDX=0; const PAT=()=> (S.patterns&&S.patterns.length) ? S.patterns[PATIDX] : {};
+function pickPattern(v){ const n=(S.patterns||[]).length; if(!n) return; const q=parseInt(v||new URLSearchParams(location.search).get('p'),10); PATIDX=(q>=1&&q<=n)?q-1:Math.floor(Math.random()*n); }
+let RND={};
+function pickRandoms(){ Object.entries(S.randoms||{}).forEach(([k,L])=>{ const sel=$('rnd_'+k); const q=parseInt((sel&&sel.value)||new URLSearchParams(location.search).get('r_'+k),10); RND[k]=(q>=1&&q<=L)?q-1:Math.floor(Math.random()*L); }); }
+const esc=s=>String(s??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+const $=id=>document.getElementById(id);
+
+/* ---------- 3D ---------- */
+let f3=null;
+function mount3d(){ f3=document.createElement('iframe'); f3.src=S.scene3d.file+'?embed=1&v='+Date.now(); $('stage').appendChild(f3); }
+function post(o){ try{ f3.contentWindow.postMessage(Object.assign({kind:'scene3d'},o),'*'); }catch(e){} }
+window.addEventListener('message',ev=>{
+  const d=ev.data; if(!d) return;
+  if(d.kind==='scene3d-need-data'){ post({data:SCENE_DATA}); return; }
+  if(d.kind==='scene3d-ready'){ post({nav:false}); goSpot(state.at); refreshHilite(); FREE.ready=true; syncFree(true); return; }
+  if(d.kind==='scene3d-pos'){ walkZone(d.x, d.z); return; }
+  if(d.kind==='scene3d-blocked'){ lineHit(d.id); return; }
+  if(d.kind==='scene3d-pick'){ onPick(d); return; }
+});
+function goSpot(k, noCam){ const prev=state.at; state.at=k; if(prev===ENTER.to && k!==ENTER.to){ if(state.cueSoundT!=null && !state.cueDone) cueLeft(); closeEntry(); } SND.pos(k); if(!noCam) post({spot:S.scene3d.spots[k]}); $('where').textContent=JP[k]; renderMoves(); refreshHilite(); refreshPhotos(); closeVerb(); if(state.guided) renderGuide(); ocArrive(k); }
+
+/* ---------- 写真の場所（3Dに置いた📷の印。押すと、その場所の写真に切り替わる） ----------
+   S.photos = [{ n, label, note, photo, from:[立ち位置], x, y, z, short }]
+   写真のファイルが media に有る印だけ出す（無ければ3Dのまま）。押すとログに残る */
+const PHOTOS=(S.photos||[]).map(p=>Object.assign({}, p));
+const photoOK={};   // ファイル名 → 読めた
+function checkPhoto(name, cb){
+  if(!name || photoOK[name]!==undefined){ if(cb) cb(); return; }
+  photoOK[name]=false; const im=new Image();
+  im.onload=()=>{ photoOK[name]=true; if(cb) cb(); }; im.onerror=()=>{ photoOK[name]=false; if(cb) cb(); };
+  im.src=(S.mediaDir||'media/')+name+'?v='+Date.now();
+}
+function photoReady(p){ return !!(p && (p.data || photoOK[p.photo])); }   // data＝中身のファイルに入れた写真（作成画面で選んだもの）。無ければ media の写真
+function photoSrc(p){ return p.data || p.photo; }
+// after:{key,v} がある印は、その動詞を押した後に出る（確かめた物だけ写真で寄れる）
+function photoUnlocked(p){ if(!p.after) return true; const pre=p.after.key+'|'+p.after.v+'|'; return state.book.some(b=>typeof b.id==='string' && b.id.startsWith(pre)); }
+// 状態が変わったら写真を差し替える：alt:[{ flag:'evacuated'（関係者が離れた）|'crowdOut'（人だかりが離れた）, photo|data, note }]
+// 写真が無い時は、前の写真のままコメントだけ変え「写真は変化の前のもの」と出す（状況の変化と同じ）
+function applyAlt(){
+  state.altDone=state.altDone||{};
+  PHOTOS.forEach(p=>(p.alt||[]).forEach((a,i)=>{
+    const k=p.n+':'+i; if(state.altDone[k] || !a.flag || !state.flags[a.flag]) return;
+    state.altDone[k]=true; p._ver=(p._ver||0)+1;
+    if(a.data){ p.data=a.data; if(a.note!==undefined) p.note=a.note; }
+    else if(a.photo && photoOK[a.photo]){ p.photo=a.photo; delete p.data; if(a.note!==undefined) p.note=a.note; }
+    else if(a.note!==undefined){ p.note=a.note+((a.photo||a.data)?'（写真は変化の前のもの）':''); }
+  }));
+}
+function photosHere(){ applyAlt(); return PHOTOS.filter(p=>photoReady(p) && photoUnlocked(p) && (!p.from || p.from.includes(state.at))); }
+function photosOfVerb(h,vb){ return PHOTOS.filter(p=>p.after && p.after.key===h.key && p.after.v===vb.v && photoReady(p) && (!p.from || p.from.includes(state.at))); }
+function refreshPhotos(){
+  if(state.view || state.ended){ post({photoMarks:[]}); return; }
+  const ps=photosHere();
+  post({photoMarks:ps.map(p=>({n:p.n, x:p.x, y:p.y, z:p.z}))});
+  refreshHint();
+}
+function photoKey(p){ return 'photo:'+p.n+'|写真|'+(p._ver?'|v'+p._ver:''); }
+function photoTarget(p){ return '写真：'+p.label; }
+function openPhoto(n){
+  applyAlt();
+  const p=PHOTOS.find(x=>String(x.n)===String(n)); if(!p) return;
+  closeVerb();
+  const k=photoKey(p);
+  if(!state.book.some(b=>b.id===k)){
+    state.book.push({id:k, type:'obs', photoN:p.n, where:state.at, target:photoTarget(p), verb:'', text:p.note||'', short:p.short||('写真：'+p.label), photo:photoSrc(p), t:nowT()});
+    if(state.at==='edge') evStart();
+  }
+  const others=photosHere().filter(x=>x!==p);
+  const nav=others.length?`<div class="phnav"><span>ここの写真：</span>${others.map(x=>`<button onclick="openPhoto('${x.n}')">📷${esc(x.n)}　${esc(x.label)}</button>`).join('')}</div>`:'';
+  showResult('📷'+p.n+'　'+p.label, p.note||'', photoSrc(p), nav);
+  renderBook(); if(state.guided) renderGuide();
+}
+
+/* 今の場所で調べられる物 → 印を付ける */
+function spotsHere(){ return S.hotspots.filter(h=>(!h.from || h.from.includes(state.at)) && (!h.need || vFound(h.need))); }   // need：その人を見つけるまで出さない（後部座席の人など）
+// 人だかりのように、何人かで1つの物：also に並べた人型も、その物として扱う
+function keyOf(k){ const h=S.hotspots.find(h=>h.also && h.also.includes(k)); return h?h.key:k; }
+function withAlso(keys){ const out=[...keys]; keys.forEach(k=>S.hotspots.forEach(h=>{ if(h.key===k && h.also) out.push(...h.also); })); return [...new Set(out)]; }
+// 済んだ行動（離れさせた等）だけの物は、もう光らせない
+function actsDone(h){ return h.verbs.every(vb=>vb.act && (isDone(h,vb) || (vb.sets && state.flags[vb.sets]))); }
+function refreshHilite(){
+  if(state.guided){ renderGuide(); return; }
+  const keys=spotsHere().filter(h=>!actsDone(h)).map(h=>h.key).filter(k=>k!=='ground');
+  post({highlight:withAlso([...new Set(keys)])});
+  refreshHint();
+}
+function refreshHint(){
+  if(state.view) return;
+  const n=new Set(spotsHere().filter(h=>!actsDone(h)).map(h=>h.key)).size, np=photosHere().length;
+  const ph = np ? `　📷の印を押すと、その場所の写真に切り替わる（ここでは ${np} 枚）。` : '';
+  $('hint').textContent = (state.free&&!state.guided&&state.at!==ENTER.to ? 'スティックで歩く。' : '') + (n ? `光っている物に触れると、調べ方が出る（ここでは ${n} か所）。地面を触ると路面を見る。` : 'ここから調べられる物はない。移動する。') + ph;
+}
+
+/* ---------- クリック → 動詞 ---------- */
+let lastPt={x:innerWidth/2,y:innerHeight/2};
+document.addEventListener('pointerdown',e=>{ lastPt={x:e.clientX,y:e.clientY}; },true);
+let onPick=function(d){
+  if(state.view) return;
+  if(d.pick && d.pick.kind==='photo'){ openPhoto(d.pick.n); return; }
+  let key = d.pick ? keyOf(d.pick.kind+':'+d.pick.id) : 'ground';
+  // 道路も路面扱い
+  if(d.type==='road') key='ground';
+  const hs=spotsHere().filter(h=>h.key===key);
+  if(!hs.length){ closeVerb(); return; }
+  state.pickKey=key;
+  const v=$('verb');
+  v.innerHTML=`<button class="x" onclick="closeVerb()">×</button>`+hs.map((h,j)=>`<div class="vt ${j?'more':''}">${esc(h.label)}</div>`+
+    h.verbs.map((vb,i)=>{ const done=isDone(h,vb)||!!(vb.act&&vb.sets&&state.flags[vb.sets]); return `<button class="${done?'done':''}" onclick="doVerb(${S.hotspots.indexOf(h)},${i})">${esc(vb.v)}</button>`; }).join('')).join('');
+  v.style.display='block';
+  const nv=hs.reduce((a,h)=>a+h.verbs.length+1,0);
+  const x=Math.min(lastPt.x+12, innerWidth-330), y=Math.min(lastPt.y+12, innerHeight-60-nv*40);
+  v.style.left=Math.max(8,x)+'px'; v.style.top=Math.max(60,y)+'px';
+};
+function closeVerb(){ $('verb').style.display='none'; }
+// 文が立ち位置ごとに違う動詞（text が {N:…, S:…}）。配列は毎回かわる物（random）の文
+const byAt=vb=>!!(vb.text && typeof vb.text==='object' && !Array.isArray(vb.text));
+// alt:[{flag, text}]：旗が立った後（エンジンを止めた後など）は文が替わり、見直すと新しくログに残る
+function altOf(vb){ return (vb.alt||[]).find(a=>state.flags[a.flag]); }
+function verbText(vb){
+  const a=altOf(vb); if(a) return a.text;
+  if(vb.pattern) return PV(vb.pattern, vb.victim);
+  if(vb.random) return [].concat(vb.text||[])[RND[vb.random]||0]||'';
+  return typeof vb.text==='string' ? vb.text : (vb.text&&vb.text[state.at])||''; }
+function vkey(h,vb){ const ctx=(byAt(vb)?state.at:''); const ver=(vb._ver&&(typeof vb._ver==='object'?vb._ver[ctx]:vb._ver))||0; const a=altOf(vb); return h.key+'|'+vb.v+'|'+ctx+(ver?'|v'+ver:'')+(a?'|'+a.flag:'')+(vb.pattern&&vb.victim?PVtag(vb.pattern,vb.victim):''); }
+function isDone(h,vb){
+  if(vb.ask)  return state.book.some(b=>b.vid===h.key+'|'+vb.v+'|');
+  if(vb.scan) return state.book.some(b=>b.vid===h.key+'|'+vb.v+'|');
+  if(vb.enter) return (state.entries||[]).length>0;
+  const k=vkey(h,vb), a=altOf(vb);
+  return state.book.some(b=>b.id===k || (a && b.id===k.slice(0,-(a.flag.length+1)))); }   // 替わる前に確かめていれば済み（押せば替わった後の文が新しく残る）
+function doVerb(hi,vi){
+  const h=S.hotspots[hi], vb=h.verbs[vi]; closeVerb();
+  vFind(h,vb);   // 要救助者に初めて触れた → 決定の欄に足す
+  if(vb.vdecide){ openVictim(vb.vdecide); return; }
+  if(vb.decide==='approach' && state.approached && vb.moves){ moveTo(vb.moves); return; }
+  if(vb.decide){ openDecide(vb.decide, vb); return; }
+  if(vb.enter){ tryEnter(); return; }
+  if(vb.ask){ openTalk(hi,vi); return; }
+  if(vb.scan){ startScan(hi,vi); return; }
+  const k=vkey(h,vb);
+  const txt=verbText(vb);
+  const photo = vb.photo ? (typeof vb.photo==='string' ? vb.photo : vb.photo[state.at]) : null;
+  if(!state.book.some(b=>b.id===k)){
+    // パターン・毎回かわる物・旗の後の文は、その時の文から短く書く（決まった short だと、別のパターンでも同じ短い文が手帳に残るため）
+    const alt=altOf(vb), lab=h.label+'：'+String(txt).replace(/[「」]/g,'').slice(0,22);
+    const sh= alt ? (alt.short||lab) : ((vb.pattern||vb.random) ? lab : (typeof vb.short==='object'?(vb.short||{})[state.at]:vb.short));
+    state.book.push({id:k, vid:h.key+'|'+vb.v+'|'+(byAt(vb)?state.at:''), type:vb.act?'act':'obs', where:state.at, target:h.label, verb:vb.v, text:txt, short:sh||null, photo:photo||null, t:nowT()});
+    if(vb.sets){ state.flags[vb.sets]=true; if(vb.sets==='engineOff') SND.engineOff(); }
+    if(vb.move){ [].concat(vb.move).forEach(m=>post({moveFigure:m})); setTimeout(refreshHilite, 150); }   // 3Dの人を動かす（人だかりは何人も）
+    refreshPhotos();   // この動詞で出る📷があれば出す
+    if(state.at==='edge' && !vb.act) evStart();   // 縁で最初に確かめた時から、状況の変化の時計が動く
+  }
+  SND.verb(vb);   // ガスを測ると検知器が鳴る
+  const lp=photosOfVerb(h,vb);
+  const lpx=lp.length?`<div class="phnav">${lp.map(x=>`<button onclick="openPhoto('${x.n}')">📷${esc(x.n)}　写真で見る</button>`).join('')}</div>`:'';
+  showResult(h.label+'　'+vb.v, txt, photo, lpx);
+  renderBook(); if(state.guided) renderGuide(); else refreshHilite();
+}
+function showResult(title,text,photo,extra){
+  const dir=S.mediaDir||'media/';
+  const img = photo ? `<div class="ph"><img src="${/^data:/.test(photo)?photo:dir+photo}" alt="" onerror="this.parentElement.style.display='none'"></div>` : '';
+  $('result').classList.toggle('with-photo', !!photo);
+  $('result').innerHTML=`<span class="who">${esc(title)}</span>${img}<div class="rt">${esc(text)}</div>${extra||''}<div><button class="ok" onclick="$('result').style.display='none'">ログに残した</button></div>`;
+  $('result').style.display='block';
+}
+// ログから写真を見直す
+function reshow(i){ const b=state.book[i]; if(!b) return; showResult(b.target+'　'+b.verb, b.text, b.photo); }
+
+/* ---------- 移動 ---------- */
+function need(k){
+  if(k==='approached') return state.approached;
+  if(k==='hasDrone')  return /ドローン/.test((state.dec.units||'')+(state.dec.watch||''));
+  if(k==='hasLadder') return /はしご車/.test((state.dec.units||'')+(state.dec.rescue||''));
+  return true;
+}
+const NEEDTXT={approached:'近づき方を決めると', hasDrone:'ドローンを要請すると', hasLadder:'はしご車を要請・選択すると'};
+function renderMoves(){
+  syncFree();
+  if(state.view){ $('moves').innerHTML=`<button class="mv" onclick="leaveView()">現場に戻る</button>`; return; }
+  const ms=S.moves.filter(m=>m.from.includes(state.at));
+  $('moves').innerHTML=ms.map(m=>{
+    const locked=m.need && !need(m.need);
+    return `<button class="mv ${locked?'locked':''}" ${locked?`disabled title="${NEEDTXT[m.need]||''}"`:''} onclick="moveTo('${m.to}')">${esc(m.label)}${locked?`<small> ${NEEDTXT[m.need]||''}</small>`:''}</button>`; }).join('');
+}
+function moveTo(k){
+  if(k==='drone'||k==='basket'){ enterView(k); return; }
+  const out = state.at===ENTER.to && k!==ENTER.to;
+  state.book.push({id:'mv|'+k+'|'+Date.now(), type:'act', where:state.at, target:'', verb:out?'穴から出た':'移動', text:out?JP[k]+'へ上がった':JP[k]+'へ', t:nowT()}); goSpot(k); renderBook(); }
+function enterView(k){
+  state.view=k; document.body.classList.add('inview'); closeVerb(); SND.pos('high'); post({highlight:[]}); post({photoMarks:[]});
+  if(k==='drone'){ post({basket:false}); post({drone:true,h:10}); $('where').textContent='ドローンの映像（高さ10m）'; $('hint').textContent='ドラッグで首振り。矢印で移動。'; }
+  else { post({drone:false}); post({basket:true,pos:{x:0,y:15,z:-13}}); $('where').textContent='はしご車のバスケット（高さ15m）'; $('hint').textContent='ドラッグで首振り。移動はできない。'; }
+  state.book.push({id:'view|'+k+'|'+Date.now(), type:'act', where:state.at, target:'', verb:'映像', text:(k==='drone'?'ドローンの映像を見た':'バスケットから見た'), t:nowT()});
+  renderMoves(); renderBook();
+}
+function leaveView(){ state.view=null; document.body.classList.remove('inview'); post({drone:false}); post({basket:false}); goSpot(state.at); }
+
+/* ---------- 決める：ログから根拠を選ぶ ---------- */
+const APPROACH={ id:'approach', label:'縁へどう近づくか', ex:(S.approachEx||['自己確保ロープを設定して','フィックス線を設定して','三連はしごを横に使い荷重を分散して','近づかない。増強を待つ']) };
+function evis(){ return state.book.filter(b=>b.type==='obs'||b.type==='event'||b.type==='outcome'||b.type==='cue'); }
+function shortOf(b){ return b.short || [b.target,b.verb].filter(Boolean).join('　'); }
+function eviHTML(){   // 根拠は一行の札で。押すと選ばれ、全文が下に出る。選ぶのは任意
+  const obs=evis();
+  if(!obs.length) return '<div class="lab">根拠にした物（任意）</div><p class="unseen">まだ何も調べていない。決めた時点で何を見ていたかは、自動で記録に残る。</p>';
+  return `<div class="lab">根拠にした物（任意・押すと選ぶ）</div><div class="echips">${obs.map((b,i)=>`<span class="echip ${b.type==='event'||b.type==='outcome'?'ev':''}" onclick="togChip(this,${i})">${esc(shortOf(b))}</span>`).join('')}</div><div class="evifull" id="evifull"></div>`;
+}
+function togChip(el,i){ el.classList.toggle('on'); const a=state.open.based; const j=a.indexOf(i); if(j<0) a.push(i); else a.splice(j,1);
+  const b=evis()[i]; const f=$('evifull'); if(f&&b) f.textContent=b.text||''; }
+function whyHTML(ph){ return `<div class="lab">なぜ（一言・任意）</div><input type="text" id="dwhy" class="whybox" placeholder="${ph||'例：高所作業で、ガスが発生している可能性もあるから'}">`; }
+/* 決めた時点で、分かっていたこと・まだ分かっていなかったこと（自動） */
+function obsCatalog(){ const out=[];
+  S.hotspots.forEach(h=>h.verbs.forEach(vb=>{ if(vb.decide||vb.act) return;
+    if(h.need && !vPresent(h.need)) return;   // このケースにいない人は、見なかった物に入れない
+    if(vb.enter) return;
+    if(byAt(vb)) Object.keys(vb.text).forEach(k=>out.push({id:h.key+'|'+vb.v+'|'+k, name:(JP[k]||k)+'の'+h.label+'を'+vb.v.replace(/る$/,'る')}));
+    else out.push({id:h.key+'|'+vb.v+'|', name:h.label.replace(/（.*?）/,'')+'：'+vb.v}); }));
+  PHOTOS.filter(photoReady).forEach(p=>out.push({id:'photo:'+p.n+'|写真|', name:photoTarget(p)}));
+  INQ.forEach(q=>out.push({id:'inq|'+q.id, name:q.label}));
+  return out; }
+/* 見る対象の一覧（見なかった物・まとめの表に使う）：調べられる物＋写真 */
+function allTargets(){ return [...new Set(S.hotspots.filter(h=>h.key!=='ground' && (!h.need || vPresent(h.need)) && h.verbs.some(v=>!v.decide&&!v.act&&!v.enter)).map(h=>h.label).concat(PHOTOS.filter(photoReady).map(photoTarget)).concat(INQ.map(q=>q.label)))]; }   // 決めるだけの物（消防車の部署位置など）は見る物に入れない
+function knownNow(){ const seenIds=new Set(state.book.filter(b=>b.type==='obs').map(b=>b.vid||String(b.id).replace(/\|v\d+$/,'')));
+  const cat=obsCatalog(); return { known:[...new Set(evis().map(shortOf))], unknown:cat.filter(c=>!seenIds.has(c.id)).map(c=>c.name) }; }
+function openDecide(id, vb){
+  const D=S.decisions.find(x=>x.id===id) || (id==='approach'?APPROACH:null) || (id==='enter'?ENTER:null); if(!D) return;
+  state.open={id, vb, v:'', why:'', based:[]};
+  const obs=evis();
+  const ex=(D.ex||[]).map(e=>`<span class="ex" onclick="exFill('${esc(e).replace(/'/g,"\\'")}')">${esc(e)}</span>`).join('');
+  const opts=(D.opts||[]).map(o=>`<label class="radio-o" onclick="pickOpt(this,'${o}')">${o}</label>`).join('');
+  $('decide').innerHTML=`<div class="card">
+    <div class="lab" style="margin:0 0 2px">${isReq(D)?'要請':'決定'}</div><h3>${esc(D.label)}</h3>
+    ${vb&&vb.text?`<p class="lead" style="margin:0 0 6px">${esc(vb.text)}</p>`:(qOf(D)?`<p class="lead" style="margin:0 0 6px">${esc(qOf(D))}</p>`:'')}
+    ${D.opts?`<div class="lab">選ぶ</div><div class="radio" id="ropts">${opts}</div>`:`<div class="lab">例（押すと入る）</div><div>${ex}</div><textarea id="dv" placeholder="自分の言葉で。所属のやり方でよい"></textarea>`}
+    ${whyHTML()}
+    ${eviHTML()}
+    <div class="btnrow"><button class="btn" onclick="commitDecide()">${id==='enter'?'この入り方で入る':'決める'}</button><button class="btn sub" onclick="$('decide').style.display='none';state.pendingEnter=false">やめる</button></div>
+  </div>`;
+  $('decide').style.display='block'; $('decide').scrollTop=0;
+}
+function exFill(t){ const el=$('dv'); if(!el) return; el.value = el.value.trim()? el.value.trim()+'\n'+t : t; }
+function pickOpt(el,v){ document.querySelectorAll('#ropts label').forEach(l=>l.classList.remove('on')); el.classList.add('on'); state.open.v=v; }
+function togEvi(el,i){ el.classList.toggle('on'); const a=state.open.based; const j=a.indexOf(i); if(j<0) a.push(i); else a.splice(j,1); }
+function commitDecide(){
+  const o=state.open; const D=S.decisions.find(x=>x.id===o.id) || (o.id==='approach'?APPROACH:null) || (o.id==='enter'?ENTER:null);
+  const v = D.opts ? o.v : ($('dv')?$('dv').value.trim():'');
+  if(!v){ alert('内容を入れてください。'); return; }
+  const obs=evis();
+  const based=o.based.map(i=>obs[i]).filter(Boolean).map(shortOf);
+  const why=$('dwhy')?$('dwhy').value.trim():'';
+  const before=askOpenIds();
+  state.book.push({id:'dec|'+o.id+'|'+Date.now(), type:isReq(D)?'coord':'dec', where:state.at, decId:o.id, target:D.label, verb:isReq(D)?'要請':'決めた', text:v, based, why, kn:knownNow(), t:nowT()});
+  state.dec[o.id]=v;
+  if(o.id==='approach'){ state.approached = !/近づかない/.test(v);          // 決めれば行き来できる（経路に関係なく）
+    if(!state.approached) evStart();
+    if(o.vb && o.vb.moves && state.approached) goSpot(o.vb.moves); }        // 陥没部から選んだ時はそのまま縁へ
+  if(o.id==='evac') evacApply(v);
+  if(D.victim) vTreatCheck();
+  $('decide').style.display='none';
+  if(isReq(D)) unlockNote(before);
+  renderBook(); renderMoves(); if(state.guided) renderGuide();
+  if(o.id==='enter') doEnter(v);
+  else if(state.pendingEnter) setTimeout(tryEnter, 50);   // 入る前に決める項目を決めていた途中：残りを示す
+}
+
+/* ---------- 穴に入る（見本で S.enter を書いた時だけ） ----------
+   S.enter = { label, ask, ex:[入り方の例], needs:[入る前に決めておく項目の id], to:'穴の中の立ち位置' }
+   進み方1：needs を決めていないと入れない（決める画面へ案内する。教える役）。
+   進み方2・3：声かけなしで入れる（決めていたかは記録に残る）。入って少しすると、中で小さな変化が必ず1回起きる（cue）。
+   その時「出る」を選ぶと、脱出方法を決めていた人はそれで上がり、決めていなかった人はその場でどう上がるかを書く＝そこで気づく
+   入り方を書いて入る → 穴の中へ。「穴から出る」で縁へ。入った時刻・出た時刻・その時に決めていなかった項目を記録に残す */
+const ENTER=Object.assign({id:'enter', label:'穴への入り方', to:'inside', needs:[]}, S.enter||{});
+ENTER.ex = ENTER.ex || ['三連はしごを架けて1名進入','自己確保ロープを付けて','確保2名・監視1名を付けて'];
+function coveredNow(){ const c=new Set(); state.book.filter(b=>b.type==='dec'||b.type==='coord').forEach(b=>mapOf(b).forEach(id=>{ if(id) c.add(id); })); return c; }
+function needMissing(){ const c=coveredNow(); return (ENTER.needs||[]).filter(id=> state.hidden ? !c.has(id) : !state.dec[id]); }
+function tryEnter(){
+  closeVerb(); $('result').style.display='none';
+  const miss=needMissing();
+  if(state.guided && miss.length){
+    state.pendingEnter=true;
+    const D=id=>S.decisions.find(x=>x.id===id)||{label:id};
+    $('decide').innerHTML=`<div class="card">
+      <div class="lab" style="margin:0 0 2px">${esc(ENTER.label)}</div><h3>入る前に、まだ決めていない項目がある</h3>
+      <p class="lead" style="margin:0 0 6px">穴に入る前に、次の項目を決める。押すと決める画面が開く。</p>
+      <div class="needl">${(ENTER.needs||[]).map(id=>`<button class="${miss.includes(id)?'':'done'}" onclick="openDecide('${id}')">${esc(D(id).label)}</button>`).join('')}</div>
+      <div class="btnrow"><button class="btn sub" onclick="$('decide').style.display='none';state.pendingEnter=false">閉じる</button></div>
+    </div>`;
+    $('decide').style.display='block'; $('decide').scrollTop=0; return; }
+  state.pendingEnter=false;
+  openDecide('enter', {text:ENTER.ask||'穴に入る。どう入るか。'});
+}
+function doEnter(how){
+  state.pendingEnter=false;
+  const c=coveredNow(); state.entries=state.entries||[];
+  state.entries.push({ t:nowT(), out:null, how, missing:needMissing(),
+    dec:Object.fromEntries((ENTER.needs||[]).map(id=>[id, state.hidden ? (c.has(id)?'○':'') : (state.dec[id]||'')])) });
+  state.book.push({id:'in|'+Date.now(), type:'act', where:state.at, target:'', verb:'穴に入った', text:how, t:nowT()});
+  evStart();   // 縁で何も確かめずに入っても、状況の変化の時計は動く
+  goSpot(ENTER.to); renderBook();
+}
+/* 穴の中の小さな変化（cue）：S.enter.cue = { after:秒, label, text, match }。進み方2・3で、穴に入った人に1回。
+   「途中で状況を変える」の印には関係なく起きる（印が無いと、決めずに入っても何も起きずに終わるため） */
+const CUE=(S.enter&&S.enter.cue)||null;
+function escapeNow(){
+  if(state.hidden) return state.book.filter(b=>(b.type==='dec'||b.type==='coord') && mapOf(b).includes('escape')).map(b=>b.text).join('\n');
+  return state.dec.escape||''; }
+function cueTick(){
+  if(!CUE || state.guided || state.cueDone || state.ended || state.view || state.at!==ENTER.to || evBusy()) return;
+  const e=lastEntry(); if(!e) return;
+  // 音を出している時は、音が先（土の落ちる音）。数秒たってからカードを出す。その間に自分で穴を出たかが記録に残る（cueLeft）
+  const lead=(state.sound && !SND.muted) ? (CUE.soundLead!=null?CUE.soundLead:4)*1000 : 0;
+  if(state.cueSoundT==null){ if(nowT()-e.t < (CUE.after||60)*1000) return;
+    if(lead){ state.cueSoundT=nowT(); state.cueEntry=e; SND.once('soil'); return; } }
+  else if(nowT()-state.cueSoundT < lead) return;
+  cueFire(e);
+}
+function cueLeft(){   // 土の音のあと、カードが出る前に自分で穴から出た
+  const e=state.cueEntry||lastEntry(); state.cueDone=true; if(!e) return;
+  e.cue={ t:state.cueSoundT, sound:true, escape:escapeNow(), trigger:state.dec.trigger||'', choice:'音で出た', how:'土の音のあと、カードが出る前に自分で穴から出た' };
+  state.book.push({id:'cue|'+Date.now(), type:'cue', where:ENTER.to, target:'穴の中で', verb:'土の落ちる音', text:'穴の中で、土の落ちる音がした（文のカードが出る前に穴から出た）', short:'中：土の落ちる音', t:state.cueSoundT});
+  state.book.push({id:'cueresp|'+Date.now(), type:'resp', where:ENTER.to, target:'中の変化への対応', verb:'音で出た', text:'土の音のあと、カードが出る前に穴から出た', based:[], why:'', t:nowT()});
+  renderBook();
+}
+function cueFire(e){
+  state.cueDone=true;
+  e.cue={ t:state.cueSoundT!=null?state.cueSoundT:nowT(), cardT:nowT(), sound:state.cueSoundT!=null, escape:escapeNow(), trigger:state.dec.trigger||'', choice:null, how:'' };
+  state.book.push({id:'cue|'+Date.now(), type:'cue', where:state.at, target:'穴の中で', verb:CUE.label, text:CUE.text, short:'中：'+CUE.label, t:nowT()});
+  renderBook(); closeVerb(); $('result').style.display='none';
+  if(CUE.scene && CUE.scene.add) post({addFixed:JSON.parse(JSON.stringify(CUE.scene.add))});
+  $('evcard').innerHTML=`<div class="card">
+    <div class="evk">穴の中で　入って ${mmss(nowT()-e.t)}</div>
+    <h3>${esc(CUE.label)}</h3><div class="evt">${esc(CUE.text)}</div>
+    ${trgLine(CUE.match)}
+    <div class="btnrow"><button class="btn" onclick="cueChoose(false)">続ける</button><button class="btn sub" onclick="cueChoose(true)">穴から出る</button></div>
+  </div>`;
+  $('evcard').style.display='block';
+}
+function cueChoose(out){
+  const e=lastEntry(); $('evcard').style.display='none'; if(!e||!e.cue) return;
+  e.cue.choice=out?'出た':'続けた';
+  state.book.push({id:'cueresp|'+Date.now(), type:'resp', where:state.at, target:'中の変化への対応', verb:e.cue.choice, text:e.cue.choice, based:[], why:'', t:nowT()});
+  if(!out){ renderBook(); return; }
+  if(e.cue.escape){ e.cue.how='決めていた脱出方法で上がった'; exitHole('決めていた脱出方法「'+e.cue.escape.split('\n')[0]+'」で上がった。'); return; }
+  // 脱出方法を決めていなかった：その場で、どう上がるかを書く
+  state.open={cueOut:true};
+  $('decide').innerHTML=`<div class="card">
+    <div class="lab" style="margin:0 0 2px;color:#ff8a8d">穴から出る</div><h3>どこから、どうやって上がる？</h3>
+    <p class="lead" style="margin:0 0 6px">脱出方法は決めていなかった。今、どうやって上がるかを書く。</p>
+    <textarea id="dv" placeholder="自分の言葉で"></textarea>
+    <div class="btnrow"><button class="btn" onclick="cueOut()">上がる</button></div>
+  </div>`;
+  $('decide').style.display='block'; $('decide').scrollTop=0; setTimeout(()=>{ if($('dv')) $('dv').focus(); },50);
+}
+function cueOut(){
+  const v=($('dv')?$('dv').value.trim():''); if(!v){ alert('どうやって上がるかを書いてください。'); return; }
+  const e=lastEntry(); if(e&&e.cue) e.cue.how=v; $('decide').style.display='none';
+  exitHole('脱出方法を決めていなかった。その場で：'+v);
+}
+function exitHole(text){
+  state.book.push({id:'mv|edge|'+Date.now(), type:'act', where:state.at, target:'', verb:'穴から出た', text, t:nowT()});
+  goSpot('edge'); renderBook();
+  showResult('穴から出た', text, null);
+}
+function closeEntry(){ const e=(state.entries||[]).slice(-1)[0]; if(e && e.out==null) e.out=nowT(); }
+function lastEntry(){ return (state.entries||[]).slice(-1)[0]; }
+
+/* ---------- 自分の言葉で聞く（救助の訓練と同じ）。答えは、所見のパターンや毎回かわる物で変えられる ----------
+   ask:[{ id, triggers:[言葉], reply:'…' | ['パターン1の答え',…] | {random:'rear', v:[…]} }] */
+function replyOf(m){ const r=m.reply; if(Array.isArray(r)) return r[PATIDX]||r[0]||''; if(r&&typeof r==='object') return (r.v||[])[RND[r.random]||0]||''; return r||''; }
+function openTalk(hi,vi){
+  const h=S.hotspots[hi], vb=h.verbs[vi], k=h.key+'|'+h.label; state.convo=state.convo||{}; const c=state.convo[k]=state.convo[k]||[];
+  state.open={talk:true,hi,vi};
+  $('decide').innerHTML=`<div class="card"><h3>${esc(h.label)}</h3>
+    <p class="lead" style="margin:0 0 6px;font-size:.84rem">${esc(vb.lead||'何と聞くか、自分の言葉で。')}</p>
+    <div class="convo" id="convo">${c.length?c.map(x=>`<div class="qa"><div class="q">${esc(x.q)}</div><div class="a">${esc(x.a)}</div></div>`).join(''):'<p class="unseen" style="margin:0">まだ何も聞いていない。</p>'}</div>
+    <div class="row2"><input type="text" id="askIn" placeholder="何と聞きますか"><button class="btn" onclick="doTalk()">聞く</button><button class="btn sub" onclick="$('decide').style.display='none'">終わる</button></div></div>`;
+  $('decide').style.display='block';
+  const cv=$('convo'); cv.scrollTop=cv.scrollHeight;
+  const inp=$('askIn'); inp.focus(); inp.onkeydown=e=>{ if(e.key==='Enter'&&!e.isComposing){ e.preventDefault(); doTalk(); } };
+}
+function doTalk(){
+  const o=state.open, h=S.hotspots[o.hi], vb=h.verbs[o.vi], k=h.key+'|'+h.label;
+  const q=($('askIn').value||'').trim(); if(!q) return;
+  const norm=t=>String(t).replace(/[\s\u3000？?！!。、]/g,'');
+  const m=vb.ask.find(it=>it.triggers.some(tr=>norm(q).includes(norm(tr))));
+  const a=m?replyOf(m):(vb.miss||'「すみません、もう一度お願いします」');
+  state.convo[k].push({q,a});
+  if(m){ const id=h.key+'|ask|'+m.id;
+    if(!state.book.some(b=>b.id===id)){
+      state.book.push({id, vid:h.key+'|'+vb.v+'|', type:'obs', where:state.at, target:h.label, verb:'話を聞く（'+q.slice(0,16)+'）', text:a, short:h.label+'：'+a.replace(/[「」]/g,'').slice(0,22), t:nowT()});
+      renderBook(); if(state.guided) renderGuide(); else refreshHilite(); } }
+  openTalk(o.hi,o.vi);
+}
+
+/* ---------- 全身観察：頭部から下肢へ、1か所ずつ所見が出る（救助の訓練と同じ） ---------- */
+const BODYZ=[ {id:'head',label:'頭部',y:8},{id:'neck',label:'頸部',y:64},{id:'chest',label:'胸部',y:80},
+  {id:'abdomen',label:'腹部',y:138},{id:'pelvis',label:'骨盤',y:188},{id:'legs',label:'下肢',y:220} ];
+let scanTimers=[];
+function bodySvg(){ const f='#1c283a', st='#3d5170';
+  return `<svg viewBox="0 0 200 380"><circle cx="100" cy="36" r="26" fill="${f}" stroke="${st}" stroke-width="2"/>
+  <rect x="88" y="60" width="24" height="20" fill="${f}" stroke="${st}" stroke-width="2"/><rect x="62" y="78" width="76" height="62" rx="10" fill="${f}" stroke="${st}" stroke-width="2"/>
+  <rect x="62" y="136" width="76" height="54" rx="8" fill="${f}" stroke="${st}" stroke-width="2"/><rect x="66" y="188" width="68" height="34" rx="8" fill="${f}" stroke="${st}" stroke-width="2"/>
+  <rect x="68" y="220" width="26" height="150" rx="10" fill="${f}" stroke="${st}" stroke-width="2"/><rect x="106" y="220" width="26" height="150" rx="10" fill="${f}" stroke="${st}" stroke-width="2"/></svg>`; }
+function startScan(hi,vi){
+  const h=S.hotspots[hi], vb=h.verbs[vi], P=PAT(), sfx=(typeof vb.scan==='string')?vb.scan:'';   // 要救助者が何人かいる時は scan:'_2' のように人ごとの所見（head_2 など）を読む
+  const zones=BODYZ.map(z=>Object.assign({},z,(S.bodyZones||{})[z.id]?{label:S.bodyZones[z.id]}:{}, {f:PV(z.id+sfx,vb.victim), bid:h.key+'|scan|'+z.id+PVtag(z.id+sfx,vb.victim)}));
+  const done=zones.every(z=>state.book.some(b=>b.id===z.bid)), ms=(S.scanMs||15000)/SPEED;
+  $('scanBody').innerHTML=bodySvg()+'<div class="sline" id="sline"></div>';
+  $('scanFind').innerHTML=`<h3>${esc(h.label)}　${esc(vb.v)}</h3><div id="zfs"></div><div id="scanEnd"></div>`;
+  $('scan').style.display='flex'; closeVerb();
+  const line=$('sline'), H=()=>$('scanBody').querySelector('svg').getBoundingClientRect().height;
+  const put=z=>{ $('zfs').insertAdjacentHTML('beforeend',`<p class="zf"><b>${esc(z.label)}</b>${esc(z.f)}</p>`); const fc=$('scanFind'); fc.scrollTop=fc.scrollHeight; };
+  const endBtn=()=>{ $('scanEnd').innerHTML=`<button class="btn" onclick="closeScan()">ログに残した</button>`; };
+  scanTimers.forEach(clearTimeout); scanTimers=[];
+  if(done){ zones.forEach(put); line.style.top=H()+'px'; endBtn(); return; }
+  const t0=performance.now();
+  (function anim(){ const r=Math.min(1,(performance.now()-t0)/ms); line.style.top=(r*H())+'px'; if(r<1 && $('scan').style.display!=='none') requestAnimationFrame(anim); })();
+  zones.forEach(z=>{ scanTimers.push(setTimeout(()=>{ put(z); if(state.book.some(b=>b.id===z.bid)) return;
+    state.book.push({id:z.bid, vid:h.key+'|'+vb.v+'|', type:'obs', where:state.at, target:h.label, verb:vb.v+'　'+z.label, text:z.f, short:h.label+'：'+z.label+' '+String(z.f).slice(0,16), t:nowT()});
+    renderBook(); }, z.y/380*ms)); });
+  scanTimers.push(setTimeout(()=>{ endBtn(); if(state.guided) renderGuide(); else refreshHilite(); }, ms+150));
+}
+function closeScan(){ $('scan').style.display='none'; }
+
+// 付近の人を離れさせると決めたら、3Dの関係者も動く（項目から決めた時も、自由記述の時も）
+const EVAC_RE=/離れ|避難|警戒区域|規制|後退|誘導|下がらせ|下げ|遠ざけ|人だかり|野次馬/;
+function evacApply(v){
+  if(!EVAC_RE.test(v||'')) return;
+  S.hotspots.forEach(h=>h.verbs.forEach(vb=>{ if((vb.sets==='evacuated'||vb.sets==='crowdOut') && vb.move && !state.flags[vb.sets]){
+    [].concat(vb.move).forEach(m=>post({moveFigure:m})); state.flags[vb.sets]=true; } }));
+  setTimeout(refreshHilite,150);
+}
+/* ---------- 決定の区分（マニュアルの活動計画の見出し）と、要請 ---------- */
+const DEF_GROUP={evac:'zone',deploy:'zone',angle:'zone',ppe:'entry',entry:'entry',rescue:'rescue',escape:'escape',watch:'safety',trigger:'safety',signal:'safety',units:'request',contact:'request'};
+const GROUPS=S.groups||[{id:'zone',label:'1　ゾーニング'},{id:'entry',label:'2　進入方法'},{id:'rescue',label:'3　救出方法'},{id:'escape',label:'4　脱出方法'},{id:'safety',label:'5　安全管理対策'},{id:'other',label:'その他'}];
+const DEF_Q={evac:'縁の人・通行人を、どこまで下げるか',deploy:'車両を、穴からどこに置くか',angle:'進入統制ラインを、縁から何mに引くか',ppe:'進入する隊員に、何を着けさせるか',entry:'何人を、どれだけの時間入れるか',rescue:'どうやって上げるか、誰が何をするか',escape:'穴の中の隊員が、どうやって上がるか',watch:'誰が、どこから、何を見るか',trigger:'何が起きたら、活動を止めて退避するか',signal:'どこへ退避し、何で合図するか',units:'何を、何隊呼ぶか',contact:'どの機関に、何を頼むか'};
+/* ---------- 要救助者ごとの決定（見つけた順に ①②…）——12-14 ----------
+   S.victims:[{ id, label, key, at:'穴の中の立ち位置', find:[その人に触れたことになる動詞], present:{random, in:[いる時の番号]} }]
+   初めて触れると、決定の欄に「要救助者①（運転手）」として3つ（処置・急ぎ方・出し方）が加わる。最初から並べると人数が分かってしまうので、見つけた時に足す。
+   動詞「対処」（vdecide:'id'）で、その人について決める画面が開く（進み方3は自分の言葉で書き、言葉で3つに当てる）。
+   動詞に victim:'id' があると、処置した後（_treated）・悪くなった後（_worse）の所見に替わる（パターンに書いてある時だけ）。
+   結果 outcomes[].when:{victim, after:秒, pattern:[番号]}＋treat:'見分ける言葉'：触れてから after 秒たっても処置の決定に言葉が無ければ起きる */
+const VICS=S.victims||[];
+const VDEC=S.vdecisions||[
+  {k:'treat', label:'処置', q:'悪化させないために、何が要るか', ex:['圧迫して止血する','頸椎を保護する','保温する','酸素を投与する']},
+  {k:'speed', label:'急ぎ方', q:'すぐ出すか、安定させてから出すか', ex:['すぐに出す（容体が悪い）','処置・固定をしてから出す','救急隊と相談して決める']},
+  {k:'out',   label:'出し方（解除・縛着資器材）', q:'挟まれ・引っかかりの解除と、縛着の資器材・方法', ex:['ペダルを外して足を抜く','バスケット担架に縛着して吊り上げる','スケッドストレッチャーで包む','KEDで固定してから引き出す']} ];
+const VMAP={ treat:/止血|圧迫|ガーゼ|三角巾|ターニケット|包帯|保温|酸素|頸椎|処置|輸液|手当/,
+  speed:/急|すぐ|早く|直ちに|ただちに|ロード|安定させ|時間をかけ|待って|後回し|優先/,
+  out:/縛着|担架|バスケット|スケッド|KED|ネスト|解除|外して|引き出|抜く|切断|抱え|背負|吊り上げ|出し方/ };
+const CIRC='①②③④⑤⑥⑦⑧⑨';
+function vDef(id){ return VICS.find(v=>v.id===id); }
+function vFound(id){ return (state.vfound||[]).find(f=>f.id===id); }
+function vName(id){ const f=vFound(id), v=vDef(id); return '要救助者'+(f?(CIRC[f.no-1]||f.no):'')+'（'+(v?v.label:id)+'）'; }
+function vAdd(v){
+  state.vfound=state.vfound||[]; if(vFound(v.id)) return;
+  const no=state.vfound.length+1, gid='vic_'+v.id;
+  state.vfound.push({id:v.id, no, label:v.label, t:nowT()});
+  const gl=vName(v.id), ei=GROUPS.findIndex(g=>g.id==='escape');
+  GROUPS.splice(ei<0?Math.max(0,GROUPS.length-1):ei, 0, {id:gid, label:gl});   // 救出方法の次（脱出方法の前）に、見つけた順で並ぶ
+  VDEC.forEach(d=>S.decisions.push({id:'v_'+v.id+'_'+d.k, label:v.label+'：'+d.label, mlabel:d.label, q:d.q, ex:d.ex, group:gid, victim:v.id, vk:d.k}));
+  if(!state.hidden) toast('決定の欄に「'+gl+'」が加わった（'+VDEC.map(d=>d.label).join('・')+'）');
+  renderDecMenu();
+}
+function toast(t){ let el=$('toast'); if(!el){ el=document.createElement('div'); el.id='toast'; document.body.appendChild(el); }
+  el.textContent=t; el.classList.add('on'); clearTimeout(el._t); el._t=setTimeout(()=>el.classList.remove('on'),6000); }
+function vFind(h,vb){ VICS.forEach(v=>{
+  if(vFound(v.id) || v.key!==h.key || !(v.find||[]).includes(vb.v)) return;
+  if(v.at && state.at!==v.at) return;
+  if(!vPresent(v.id)) return;
+  vAdd(v); }); }
+function vPresent(id){ const v=vDef(id); if(!v||!v.present) return true;   // present:{pattern:[ケースの番号（0から）]}、前の形 {random, in}
+  if(v.present.pattern) return v.present.pattern.includes(PATIDX);
+  return (v.present.in||[]).includes(RND[v.present.random]||0); }
+function vState(vid){ return !vid?'':(state.flags['treated:'+vid]?'treated':(state.flags['worse:'+vid]?'worse':'')); }
+function PV(key,vid){ const P=PAT(), s=vState(vid); return (s && P[key+'_'+s]) ? P[key+'_'+s] : (P[key]||''); }
+function PVtag(key,vid){ const P=PAT(), s=vState(vid); return (s && P[key+'_'+s]) ? '|'+s : ''; }
+function vIds(vid){ return S.decisions.filter(d=>d.victim===vid).map(d=>d.id); }
+function openVictim(vid){   // 「対処」：その人について決める
+  const v=vDef(vid); if(!v) return; if(!vFound(vid)) vAdd(v);
+  closeVerb(); $('result').style.display='none';
+  if(state.hidden){ openFreeDecide(vid); return; }
+  const ds=S.decisions.filter(d=>d.victim===vid);
+  $('decide').innerHTML=`<div class="card"><div class="lab" style="margin:0 0 2px">対処</div><h3>${esc(vName(vid))}</h3>
+    <p class="lead" style="margin:0 0 6px">この人について決める。押すと決める画面が開く。決定の欄からも開ける。</p>
+    <div class="needl">${ds.map(d=>`<button class="${state.dec[d.id]?'done':''}" onclick="openDecide('${d.id}')">${esc(d.mlabel)}<span class="nq">${esc(state.dec[d.id]?String(state.dec[d.id]).slice(0,26):d.q)}</span></button>`).join('')}</div>
+    <div class="btnrow"><button class="btn sub" onclick="$('decide').style.display='none'">閉じる</button></div></div>`;
+  $('decide').style.display='block'; $('decide').scrollTop=0;
+}
+function vTreatCheck(){   // 処置の決定に、見分ける言葉があるか（処置したことにする）
+  (S.outcomes||[]).forEach(o=>{ const w=o.when||{}; if(!w.victim||!o.treat||state.flags['treated:'+w.victim]) return;
+    const re=trgRe(o.treat), ids=S.decisions.filter(d=>d.victim===w.victim && d.vk==='treat').map(d=>d.id);
+    const txt=state.book.filter(b=>b.type==='dec' && mapOf(b).some(id=>ids.includes(id))).map(b=>b.text).join('\n');
+    if(re && re.test(txt)) state.flags['treated:'+w.victim]=true; });
+}
+function ocTimeTick(){   // 時間で起きる結果（処置しないと悪くなる）
+  if(!ocActive() || state.ended || state.view || evBusy()) return;
+  state.ocDone=state.ocDone||[];
+  const hits=S.outcomes.filter(o=>{ const w=o.when||{}; if(!w.victim || w.after==null || state.ocDone.includes(o.id)) return false;
+    const f=vFound(w.victim); if(!f || nowT()-f.t < w.after*1000) return false;
+    if(w.pattern && !w.pattern.includes(PATIDX)) return false;
+    return !state.flags['treated:'+w.victim]; });
+  if(!hits.length) return;
+  hits.forEach(o=>{ state.ocDone.push(o.id); state.flags[o.sets||('worse:'+o.when.victim)]=true; });
+  ocFire(hits);
+}
+function grpOf(d){ const g=d.group||DEF_GROUP[d.id]; return g&&(g==='request'||GROUPS.some(x=>x.id===g))?g:'other'; }
+function isReq(d){ return !!d && grpOf(d)==='request'; }
+function qOf(d){ return d.q||DEF_Q[d.id]||''; }
+
+/* ---------- 指揮本部に聞く：相手を選び、聞くことを書くと答えが返る（すぐ返す） ----------
+   聞ける相手（askTo）は、要請すると増えるもの（need）がある。答え（inquiries）は相手（to）と、聞いた言葉（re）で決まる */
+const ASKTO=(S.askTo||[{id:'road',label:'道路管理者',re:'道路'},{id:'sewer',label:'下水道管理者',re:'下水'},{id:'water',label:'上水道・ガス',re:'上水|水道局|ガス'},{id:'liaison',label:'施設管理者のリエゾン',re:'リエゾン',need:'リエゾン|職員の派遣|職員を派遣'}])
+  .map(a=>Object.assign({}, a, {rx:new RegExp(a.re||a.label), nx:a.need?new RegExp(a.need):null}));
+const INQ=(S.inquiries||[]).map(q=>Object.assign({}, q, {rx:new RegExp(q.re||'.')}));
+function reqText(){ return state.book.filter(b=>b.type==='coord').map(b=>b.text).join('\n'); }
+function askOpen(a){ return !a.nx || a.nx.test(reqText()); }
+function askOpenIds(){ return ASKTO.filter(askOpen).map(a=>a.id); }
+function unlockNote(before){
+  const now=ASKTO.filter(a=>askOpen(a) && !before.includes(a.id));
+  if(now.length) showResult('要請した', '「指揮本部」の「聞く」で、'+now.map(a=>a.label).join('・')+'に聞けるようになった。', null);
+}
+function toggleAsk(){ if(state.hidden){ closeMenus(); openAsk(); return; } toggleHQ(); }
+function closeMenus(keep){ ['askmenu','decmenu','comenu','hqmenu'].forEach(id=>{ if(id!==keep && $(id)) $(id).classList.remove('open'); }); }
+/* 指揮本部：要請する・聞く・報告する（無線でつながっている想定。どこからでも押せる） */
+function toggleHQ(){ closeMenus('hqmenu'); renderDecMenu(); renderHQ(); $('hqmenu').classList.toggle('open'); }
+function renderHQ(){
+  const m=$('hqmenu'); if(!m) return;
+  const nRep=state.book.filter(b=>b.type==='report').length;
+  const repItem=`<button class="mi" onclick="$('hqmenu').classList.remove('open');openReport()">報告する<span>${nRep?'報告 '+nRep+'回。今どう見ているかを、もう一度':'今どう見ているかを、三大危険（人命・活動・拡大）で'}</span></button>`;
+  if(state.hidden){
+    m.innerHTML=`<div class="mg">要請する</div><button class="mi" onclick="$('hqmenu').classList.remove('open');openFreeCoord()">要請する<span>何を、どこに要請するかは自分で書く</span></button>`
+      +`<div class="mg">聞く</div><button class="mi" onclick="$('hqmenu').classList.remove('open');openAsk()">聞く<span>誰に、何を聞くかは自分で書く</span></button>`
+      +`<div class="mg">報告する</div>`+repItem;
+    return; }
+  const fix=h=>h.replace(/\$\('(comenu|askmenu)'\)/g,"$('hqmenu')").replace(/onclick="openAsk/g,`onclick="$('hqmenu').classList.remove('open');openAsk`);
+  m.innerHTML=`<div class="mg">要請する　${$('coN').textContent}/${$('coT').textContent}</div>`+fix($('comenu').innerHTML)
+    +`<div class="mg">聞く</div>`+fix($('askmenu').innerHTML)
+    +`<div class="mg">報告する</div>`+repItem;
+}
+/* 報告：今どう見ているか。三大危険の枠で一言ずつ（救助活動の進み具合は書かない） */
+const REP3=[{k:'life',l:'人命',q:'要救助者の人数・位置・状態など',ph:'例：要救助者1名、底で仰向け。意識あり、右足を痛がる'},
+  {k:'act',l:'活動',q:'隊員が活動する上での危険',ph:'例：深さ約4m。南側の壁が庇状に張り出している'},
+  {k:'ext',l:'拡大',q:'陥没の拡大・増水など、広がる危険',ph:'例：底に水10cm。流れは見えない'}];
+function openReport(){
+  closeMenus(); closeVerb();
+  const n=state.book.filter(b=>b.type==='report').length;
+  state.open={report:true, based:[]};
+  $('decide').innerHTML=`<div class="card">
+    <div class="lab" style="margin:0 0 2px;color:#cbb8ff">指揮本部へ報告${n?'（'+(n+1)+'回目）':'（第一報）'}</div><h3>今、どう見ているか</h3>
+    <p class="lead" style="margin:0 0 6px">三大危険ごとに一言で。何を見て、どれくらいと見たか。分からない所は「不明」でよい。</p>
+    <div class="repf">${REP3.map(r=>`<div><label><b>${r.l}</b>${esc(r.q)}</label><textarea id="rep_${r.k}" placeholder="${esc(r.ph)}"></textarea></div>`).join('')}</div>
+    ${eviHTML()}
+    <div class="btnrow"><button class="btn" onclick="commitReport()">報告する</button><button class="btn sub" onclick="$('decide').style.display='none'">やめる</button></div>
+  </div>`;
+  $('decide').style.display='block'; $('decide').scrollTop=0;
+}
+function commitReport(){
+  const rp={}; REP3.forEach(r=>rp[r.k]=($('rep_'+r.k)?$('rep_'+r.k).value.trim():''));
+  if(!REP3.some(r=>rp[r.k])){ alert('どれか一つは書いてください。'); return; }
+  const obs=evis();
+  const based=state.open.based.map(i=>obs[i]).filter(Boolean).map(shortOf);
+  const n=state.book.filter(b=>b.type==='report').length+1;
+  const text=REP3.map(r=>r.l+'：'+(rp[r.k]||'（書いていない）')).join('\n');
+  state.book.push({id:'rep|'+Date.now(), type:'report', where:state.at, target:'指揮本部へ報告', verb:n===1?'第一報':n+'回目', text, rep:rp, based, kn:knownNow(), t:nowT()});
+  $('decide').style.display='none';
+  renderBook(); renderHQ();
+}
+function repHTML(b){ const rp=b.rep||{}; return `<div class="rep3">${REP3.map(r=>`<span class="rl">${r.l}</span><span>${esc(rp[r.k]||'（書いていない）')}</span>`).join('')}</div>`; }
+function openAsk(to){
+  closeMenus();
+  const op=ASKTO.filter(askOpen), lk=ASKTO.filter(a=>!askOpen(a));
+  state.open={ask:true, based:[], to:to||null};
+  const who = state.hidden ? '' : `<div class="lab">誰に</div><div class="radio" id="ropts">${op.map(a=>`<label class="radio-o ${a.id===to?'on':''}" onclick="pickTo(this,'${a.id}')">${esc(a.label)}</label>`).join('')}</div>`
+    + (lk.length?`<p class="unseen" style="margin:4px 0 0">${lk.map(a=>esc(a.label)).join('・')}：要請すると聞ける</p>`:'');
+  $('decide').innerHTML=`<div class="card">
+    <div class="lab" style="margin:0 0 2px">指揮本部に聞く</div><h3>${state.hidden?'誰に、何を聞くか':'何を聞くか'}</h3>
+    ${who}
+    <div class="lab">${state.hidden?'聞くこと（誰に・何を）':'聞くこと'}</div><textarea id="dv" placeholder="自分の言葉で"></textarea>
+    ${whyHTML('例：離隔距離を決めるため')}
+    ${eviHTML()}
+    <div class="btnrow"><button class="btn" onclick="commitAsk()">聞く</button><button class="btn sub" onclick="$('decide').style.display='none'">やめる</button></div>
+  </div>`;
+  $('decide').style.display='block'; $('decide').scrollTop=0;
+}
+function pickTo(el,id){ document.querySelectorAll('#ropts label').forEach(l=>l.classList.remove('on')); el.classList.add('on'); state.open.to=id; }
+function commitAsk(){
+  const v=($('dv')?$('dv').value.trim():''); if(!v){ alert('聞くことを書いてください。'); return; }
+  const op=ASKTO.filter(askOpen);
+  let to=state.open.to?[state.open.to]:null;
+  if(!state.hidden && !to){ alert('誰に聞くかを選んでください。'); return; }
+  if(state.hidden){ const det=op.filter(a=>a.rx.test(v)); to=(det.length?det:op).map(a=>a.id); }
+  const names=ASKTO.filter(a=>to.includes(a.id)).map(a=>a.label).join('・');
+  const obs=evis();
+  const based=state.open.based.map(i=>obs[i]).filter(Boolean).map(shortOf);
+  const why=$('dwhy')?$('dwhy').value.trim():'';
+  state.book.push({id:'ask|'+Date.now(), type:'ask', where:state.at, target:'指揮本部に聞く', verb:names, to, text:v, based, why, kn:knownNow(), t:nowT()});
+  $('decide').style.display='none';
+  const hit=INQ.filter(q=>(!q.to || q.to.some(t=>to.includes(t))) && q.rx.test(v));
+  hit.forEach(q=>{ if(!state.book.some(b=>b.id==='inq|'+q.id))
+    state.book.push({id:'inq|'+q.id, type:'obs', where:state.at, target:q.label, verb:'回答', text:q.text, short:q.short||q.label, t:nowT()}); });
+  showResult('指揮本部から（'+names+'）', hit.length ? hit.map(q=>q.text).join('　') : names+'に確認した。聞いた件で、今伝えられる情報はない。', null);
+  renderBook(); renderMoves(); if(state.guided) renderGuide();
+}
+/* ---------- 指揮本部と調整（増強要請・安全監視の体制） ---------- */
+function openFreeCoord(){
+  const obs=evis();
+  state.open={free:true, coord:true, based:[]};
+  $('decide').innerHTML=`<div class="card">
+    <h3>要請</h3><p class="lead" style="margin:0 0 6px;font-size:.84rem">何を、どこに要請するか、自分の言葉で。</p>
+    <textarea id="dv" placeholder="例：○○を要請する／△△に□□を依頼する"></textarea>
+    ${whyHTML('例：ひびの進行を見逃さないため')}
+    ${eviHTML()}
+    <div class="btnrow"><button class="btn" onclick="commitFreeCoord()">要請する</button><button class="btn sub" onclick="$('decide').style.display='none'">やめる</button></div>
+  </div>`;
+  $('decide').style.display='block'; $('decide').scrollTop=0;
+}
+function commitFreeCoord(){
+  const v=($('dv')?$('dv').value.trim():''); if(!v){ alert('内容を入れてください。'); return; }
+  const obs=evis();
+  const based=state.open.based.map(i=>obs[i]).filter(Boolean).map(shortOf);
+  const why=$('dwhy')?$('dwhy').value.trim():'';
+  const ids=mapFree(v).filter(id=>['units','contact'].includes(id));
+  const before=askOpenIds();
+  state.book.push({id:'coord|free|'+Date.now(), type:'coord', where:state.at, decId:ids[0]||null, mapped:ids.length?ids:mapFree(v), target:'要請', verb:'', text:v, based, why, kn:knownNow(), t:nowT()});
+  mapFree(v).forEach(id=>{ state.dec[id]=(state.dec[id]?state.dec[id]+'\n':'')+v; });
+  $('decide').style.display='none'; unlockNote(before); renderBook(); renderMoves();
+}
+function exFillTo(id,t){ const el=$(id); if(!el) return; el.value = el.value.trim()? el.value.trim()+'\n'+t : t; }
+function exFillTo(id,t){ const el=$(id); if(!el) return; el.value = el.value.trim()? el.value.trim()+'\n'+t : t; }
+function commitCoord(){
+  const cs=S.decisions.filter(d=>d.coord);
+  const obs=evis();
+  const based=state.open.based.map(i=>obs[i]).filter(Boolean).map(shortOf);
+  const why=$('dwhy')?$('dwhy').value.trim():'';
+  let any=false;
+  cs.forEach(d=>{ const v=($(`c-${d.id}`)||{}).value||''; if(v.trim()){ any=true; state.dec[d.id]=v.trim();
+    state.book.push({id:'coord|'+d.id+'|'+Date.now(), type:'coord', where:state.at, decId:d.id, target:d.label, verb:'調整', text:v.trim(), based, why, kn:knownNow(), t:nowT()}); } });
+  if(!any){ alert('内容を入れてください。'); return; }
+  $('decide').style.display='none'; renderBook(); renderMoves();
+}
+
+/* ---------- 救助活動に移る：決めたことを3Dに置く ---------- */
+function planProps(){
+  const dv=state.dec, site=S.site, R=site.dia/2, props=[], figs=[];
+  const P=(type,x,y,z,yaw,pp)=>props.push({type,x,y,z,yaw,p:pp||{},_added:true});
+  const F=(x,z,yaw)=>figs.push({role:'rescue',posture:'stand',x,y:0,z,yaw,lean:0,tall:172,hand:{L:null,R:null},foot:{L:null,R:null},eq:{helmet:true,coat:true,scba:false,cape:false},seat:0.35,hang:0.95,_added:true});
+  // 始点(x,y,z)から方向(dx,dy,dz)へ張る。len を省けば方向ベクトルの長さ
+  const ROPE=(x,y,z,dx,dy,dz,len,sag)=>{ const L=len||Math.hypot(dx,dy,dz); const h=Math.hypot(dx,dz);
+    const yaw=Math.atan2(dx,dz)*180/Math.PI;               // +Z を基準に y 軸まわり
+    const pitch=Math.atan2(h,dy)*180/Math.PI;              // 0=真上、90=水平
+    props.push({type:'rope',x,y,z,yaw,pitch,p:{len:L,sag:sag||0.02,r:0.011},_added:true}); };
+  const deg=parseInt((dv.angle||'').replace(/[^\d]/g,''),10)||null;
+  let ring=null, moveTrucks=null;
+  if(deg){ const sd=site.depth/Math.tan(deg*Math.PI/180); ring=R+sd;
+    for(let i=0;i<8;i++){ const a=i/8*Math.PI*2; P('cone',Math.cos(a)*ring,0,Math.sin(a)*ring,0,{n:1,gap:1.4,h:0.7}); }
+    [[0,-ring,0],[0,ring,0],[ring,0,90],[-ring,0,90]].forEach(([x,z,y])=>P('tape',x,0,z,y,{h:0.95,w:0.075})); }
+  const rescue=dv.rescue||'';
+  if(/三連はしご/.test(rescue)) P('ladder3',0,0,R+0.3,0,{len:6.5,wid:0.4,ext:0.8});
+  if(/三脚|ハイライン/.test(rescue)){ const d0=ring||(R+site.depth*1.73), ht=2.1, back=8, winch=0.6;
+    P('tripod',0,0,-d0,0,{ht,spread:1.3}); P('tripod',0,0,d0,180,{ht,spread:1.3});
+    // ロープの部品は「始点から局所+Y方向に伸びる」。横に張るには pitch=90 で寝かせ、yaw で向きを決める
+    ROPE(0,ht,-d0,  0,0,+1, d0*2, 0.03);                                 // 三脚間のハイライン（北→南）
+    ROPE(0,winch,-(d0+back),  0,ht-winch,back, null, 0.02);              // 北の車両ウインチ → 北の三脚の頭
+    ROPE(0,winch, (d0+back),  0,ht-winch,-back, null, 0.02);             // 南の車両ウインチ → 南の三脚の頭
+    P('rope',0,-site.depth,0,0,{len:ht+site.depth,sag:0,r:0.009});      // 救出ライン（底から上へ、縦のまま）
+    moveTrucks=d0+back; }
+  if(/はしご車/.test(rescue+(dv.units||''))) P('laddertruck',-8,0,16,20,{len:10.5,wid:2.45,boom:20});
+  const watch=dv.watch||'';
+  if(/専任|監視員/.test(watch)){ const d=(ring||R+5)+1; F(0,-d,180); if(/2方向|複数|2人|２人|2名|２名|両側/.test(watch)) F(d,0,-90); }
+  if(/フィックス/.test(dv.approach||'')) ROPE(-3,1.0,R+1.2, 6,0,0, 6, 0.03);   // 縁の手前に横一線
+  if(/ドローン/.test(watch+(dv.units||''))) P('drone',2,9,2,0,{size:0.75});
+  if(/救急/.test(dv.units||'')) P('firetruck',8,0,-17,0,{len:5.5,wid:2.0,ht:2.4});
+  return {props,figs,moveTrucks};
+}
+function finish(){
+  const noRep = !state.guided && !state.book.some(b=>b.type==='report');
+  if(!confirm((noRep?'指揮本部へ、まだ報告していない（右上の「指揮本部」→「報告する」）。\n\n':'')+S.finish.ask)) return;
+  if(evActive() && evLeft().length){            // 変化が残っていれば、活動に移る前に起きる
+    if(!state.evT0) state.evT0=Date.now();
+    state.evQueue=true; state.evFinishNote=true; evTick(); return; }
+  document.body.classList.remove('guided');
+  state.book.push({id:'fin|'+Date.now(), type:'act', where:state.at, target:'', verb:S.finish.label, text:'', t:nowT()});
+  const {props,figs,moveTrucks}=planProps();
+  state.ended=true; SND.end(); syncFree();
+  post({highlight:[]}); post({photoMarks:[]}); post({clearAdded:true}); post({addProps:props,addFigures:figs});
+  if(moveTrucks) post({moveTrucks});
+  post({overview:true});
+  closeVerb(); $('result').style.display='none'; $('book').classList.remove('open');
+  openEnd(true);
+}
+function backToSite(){ state.ended=false; $('end').style.display='none'; if(state.mode==='guided'){ document.body.classList.add('guided'); } post({overview:false}); post({clearAdded:true}); goSpot(state.at); }
+
+/* ---------- 順を追って進む ---------- */
+function gstep(){ return S.guide[state.step]; }
+function gDone(item){   // その段階のコマンドが済んだか
+  if(item.ask) return state.book.some(b=>b.type==='ask');
+  if(item.decide) return !!state.dec[item.decide];
+  if(item.walk)   return state.book.some(b=>b.type==='obs' && b.where===item.walk && b.target==='路面');
+  const h=S.hotspots.find(h=>h.key===item.key && (!h.from||h.from.includes(gstep().at)) && h.verbs.some(v=>v.v===item.v));
+  if(!h) return false; const vb=h.verbs.find(v=>v.v===item.v);
+  if(vb.decide==='approach') return state.approached;
+  return isDone(h,vb);
+}
+function gItems(){
+  const g=gstep(); if(!g) return [];
+  const items=[];
+  if(g.inquire) items.push({label:'指揮本部に聞く（誰に、何を）', ask:true});
+  (g.do||[]).forEach(d=>{ const h=S.hotspots.find(h=>h.key===d.key && (!h.from||h.from.includes(g.at)) && h.verbs.some(v=>v.v===d.v)); items.push({label:(h?h.label+'　':'')+d.v, key:d.key, v:d.v}); });
+  if(g.vdecide){ const v=vDef(g.vdecide); if(v && !vFound(v.id)) vAdd(v); }   // 手順で対処する人は、ここで決定の欄に足す
+  (g.decide||[]).concat(g.vdecide?vIds(g.vdecide):[]).forEach(id=>{ const D=S.decisions.find(x=>x.id===id); if(D) items.push({label:D.label, decide:id, coord:isReq(D)}); });
+  (g.walk||[]).forEach(k=>items.push({label:JP[k]+'へ回って、路面を見る', walk:k}));
+  return items;
+}
+function renderGuide(){
+  if(!state.guided) return;
+  const g=gstep(); const el=$('guideBody');
+  if(!g){ el.innerHTML=''; return; }
+  const items=gItems(); const done=items.map(gDone); const all=done.every(Boolean);
+  el.innerHTML=`<div class="gstep">${state.step+1} / ${S.guide.length}</div>
+    <div class="gask">${esc(g.ask)}</div>
+    ${items.map((it,i)=>`<button class="gcmd ${it.decide?'dec':''} ${done[i]?'done':''}" onclick="gRun(${i})">${it.coord?'<span style="font-size:.7rem;color:var(--dim)">要請　</span>':''}${esc(it.label)}</button>`).join('')}
+    ${g.finish?`<div class="gnext"><button class="btn" onclick="finish()">救助活動に移る</button></div>`
+      : `<div class="gnext"><button class="btn ${all?'':'sub'}" onclick="gNext()">${all?'次へ':'次へ（まだ済んでいないものがある）'}</button></div>`}
+    <p class="gnote">${g.do?'欄のコマンドを押しても、右の3Dで光っている物を触っても、同じことができる。':''}${g.decide?'決める時は、ログから根拠を選ぶ。':''}${g.inquire?'指揮本部に聞いた答えも、根拠に選べる。':''}</p>`;
+  // 3D：この段階の物だけ光らせる
+  const keys=[...new Set((g.do||[]).map(d=>d.key).filter(k=>k!=='ground'))];
+  post({highlight:withAlso(keys)});
+  if(g.at && state.at!==g.at && !g.walk){ /* 段階の場所が違えば移動 */ }
+}
+function gRun(i){
+  const it=gItems()[i]; const g=gstep();
+  if(it.ask){ openAsk(); return; }
+  if(it.decide){ openDecide(it.decide); return; }
+  if(it.walk){ moveTo(it.walk); setTimeout(()=>{ const h=S.hotspots.find(h=>h.key==='ground'); const vi=0; doVerb(S.hotspots.indexOf(h), vi); }, 250); return; }
+  const h=S.hotspots.find(h=>h.key===it.key && (!h.from||h.from.includes(g.at)) && h.verbs.some(v=>v.v===it.v));
+  if(!h) return; const vi=h.verbs.findIndex(v=>v.v===it.v);
+  doVerb(S.hotspots.indexOf(h), vi);
+}
+function gNext(){
+  const items=gItems(); const left=items.filter((it,i)=>!gDone(it));
+  if(left.length && !confirm('まだ済んでいないものがあります：\n・'+left.map(x=>x.label).join('\n・')+'\n\n飛ばして次へ進みますか？')) return;
+  state.step=Math.min(state.step+1, S.guide.length-1);
+  const g=gstep();
+  if(g.at && state.at!==g.at && !g.walk){ if(g.at==='edge' && !state.approached){ /* 近づき方を決めていない：そのまま */ }
+    else if(g.at===ENTER.to && !(state.entries||[]).length){ /* まだ穴に入っていない：そのまま */ }
+    else goSpot(g.at); }
+  if(g.walk && state.at!=='edge' && state.approached) goSpot('edge');
+  renderGuide();
+}
+/* 手順モードでは、3Dを触った時も今の段階の物だけ反応する */
+const _onPick=onPick;
+onPick=function(d){
+  if(state.guided && !(d.pick && d.pick.kind==='photo')){ const g=gstep(); const key=d.pick?keyOf(d.pick.kind+':'+d.pick.id):'ground';
+    const ok=(g.do||[]).some(x=>x.key===key||(x.key==='ground'&&d.type==='road')) || (g.walk && (key==='ground'||d.type==='road'));
+    if(!ok){ closeVerb(); return; } }
+  _onPick(d);
+};
+
+/* ---------- 状況の変化（状況付与） ---------- */
+const mmss=ms=>{ const t=Math.max(0,Math.round(ms/1000)); return Math.floor(t/60)+':'+String(t%60).padStart(2,'0'); };
+function evActive(){ return !state.guided && state.evOn && S.events && S.events.length; }   // 最初の画面で印を入れた時だけ
+function evLeft(){ return (S.events||[]).filter(e=>!state.evDone.includes(e.id)); }
+function evStart(){ if(evActive() && !state.evT0) state.evT0=Date.now(); }
+function evBusy(){ return ['decide','evcard','occard','result'].some(id=>$(id).style.display==='block') || $('end').style.display==='block' || $('scan').style.display==='flex'; }
+function evTick(){
+  if(!evActive() || !state.evT0 || evBusy()) return;
+  const el=(Date.now()-state.evT0)*SPEED/1000;
+  const e=evLeft().sort((a,b)=>a.after-b.after)[0]; if(!e) return;
+  if(state.evQueue || el>=e.after) evFire(e);
+}
+function evFire(e){
+  state.evDone.push(e.id); SND.event(e);
+  // 3D を変える
+  if(e.scene){ if(e.scene.setProp) post({setProp:e.scene.setProp}); if(e.scene.add) post({addFixed:JSON.parse(JSON.stringify(e.scene.add))}); }
+  // 変化の後に調べた時の文・写真
+  (e.update||[]).forEach(u=>{ S.hotspots.filter(h=>h.key===u.key).forEach(h=>h.verbs.filter(vb=>vb.v===u.v).forEach(vb=>{
+    if(u.short){ if(u.at){ vb.short=(typeof vb.short==='object'&&vb.short)||{}; vb.short[u.at]=u.short; } else vb.short=u.short; }
+    if(u.at){ if(typeof vb.text==='object') vb.text[u.at]=u.text; if(u.photo&&typeof vb.photo==='object') vb.photo[u.at]=u.photo;
+      vb._ver=(typeof vb._ver==='object'?vb._ver:{}); vb._ver[u.at]=(vb._ver[u.at]||0)+1; }
+    else { vb.text=u.text; if(u.photo) vb.photo=u.photo; vb._ver=(vb._ver||0)+1; } })); });
+  // 写真の場所（📷）の差し替え：{ mark:番号, photo, note, short }
+  (e.update||[]).filter(u=>u.mark!==undefined).forEach(u=>{ const p=PHOTOS.find(x=>String(x.n)===String(u.mark)); if(!p) return;
+    p._ver=(p._ver||0)+1;
+    if(u.short) p.short=u.short;
+    if(u.data){ p.data=u.data; if(u.note!==undefined) p.note=u.note; }
+    else if(u.photo && photoOK[u.photo] && !p.data){ p.photo=u.photo; if(u.note!==undefined) p.note=u.note; }
+    else if(u.note!==undefined){ p.note=u.note+((u.photo||u.stale)?'（写真は変化の前のもの）':''); } });
+  refreshPhotos();
+  const last=[...state.book].reverse().find(b=>b.type!=='event'&&b.type!=='resp');
+  const askNow = e.ask && !state.book.some(b=>b.type==='event'&&b.kind===e.kind&&b.who!==undefined);
+  const inH = state.at===ENTER.to && e.inside;
+  const etext = inH ? e.inside : e.text;
+  const ent={id:'ev|'+e.id, type:'event', evId:e.id, kind:e.kind, where:state.at, target:'状況付与', verb:e.label, text:etext, inside:!!(state.at===ENTER.to), short:e.short||('付与：'+e.label), t:nowT(),
+    doing:last?([last.target,last.verb].filter(Boolean).join('　')+(last.retreat||last.type==='dec'||last.type==='coord'?'：'+last.text:'')):'（まだ何もしていない）',
+    snap:{ watch:state.dec.watch||'', trigger:state.dec.trigger||'', signal:state.dec.signal||'' }, match:e.match||'', atFinish:!!state.evFinishNote };
+  if(askNow) ent.who='';
+  state.book.push(ent); renderBook(); closeVerb();
+  const photo=(e.update||[]).map(u=>u.data||u.photo).find(n=>n && (/^data:/.test(n) || photoOK[n]!==false));
+  const dir=S.mediaDir||'media/';
+  $('evcard').innerHTML=`<div class="card">
+    <div class="evk">状況付与　開始から ${mmss(ent.t)}${state.evFinishNote?'　（救助活動に移ろうとした時）':''}</div>
+    <h3>${esc(e.label)}${inH?'　（穴の中で）':''}</h3><div class="evt">${esc(etext)}</div>
+    ${trgLine(e.match)}
+    ${photo?`<div class="ph"><img src="${/^data:/.test(photo)?photo:dir+photo}" alt="" onerror="this.parentElement.style.display='none'"></div>`:''}
+    ${askNow?`<div class="lab">この変化に、あなたの体制では誰が、何で気づく？</div><input type="text" id="evwho" placeholder="例：安全監視員が縁のひびに気づく／今の体制では気づける者がいない">`:''}
+    <div class="btnrow">${state.hidden
+      ? `<button class="btn" onclick="evClose(false)">ログに残した</button>`
+      : `<button class="btn" onclick="evClose(true)">対応を決める</button><button class="btn sub" onclick="evClose(false,'続ける')">このまま続ける</button>`}</div>
+  </div>`;
+  $('evcard').style.display='block';
+  if(!evLeft().length){ state.evQueue=false; }
+}
+function evClose(decide, quick){
+  const ent=[...state.book].reverse().find(b=>b.type==='event');
+  if(ent && ent.who!==undefined && $('evwho')) ent.who=$('evwho').value.trim();
+  $('evcard').style.display='none';
+  if(quick){ state.book.push({id:'resp|'+Date.now(), type:'resp', evId:ent.evId, where:state.at, target:'変化への対応', verb:quick, text:quick, based:[], why:'', t:nowT()}); }
+  renderBook();
+  if(decide) openResp(ent);
+  else if(!evLeft().length && state.evFinishNote){ state.evFinishNote=false; }
+}
+function openResp(ent){
+  state.open={resp:true, evId:ent.evId, v:'', based:[]};
+  const obs=evis();
+  $('decide').innerHTML=`<div class="card">
+    <div class="lab" style="margin:0 0 2px;color:#ff8a8d">状況付与への対応</div><h3>${esc(ent.verb)}　どうする？</h3>
+    <p class="lead" style="margin:0 0 6px">${esc(ent.text)}</p>
+    <div class="lab">選ぶ</div><div class="radio" id="ropts">${['続ける','退く','方針を変える'].map(o=>`<label onclick="pickOpt(this,'${o}')">${o}</label>`).join('')}</div>
+    ${whyHTML('例：水が増え続けている。底の要救助者に近づくのは危ない')}
+    ${eviHTML()}
+    <div class="btnrow"><button class="btn" onclick="commitResp()">決める</button></div>
+  </div>`;
+  $('decide').style.display='block'; $('decide').scrollTop=0;
+}
+function commitResp(){
+  const o=state.open; if(!o.v){ alert('続ける・退く・方針を変える から選んでください。'); return; }
+  const obs=evis(); const based=o.based.map(i=>obs[i]).filter(Boolean).map(shortOf);
+  const why=$('dwhy')?$('dwhy').value.trim():'';
+  state.book.push({id:'resp|'+Date.now(), type:'resp', evId:o.evId, where:state.at, target:'変化への対応', verb:o.v, text:o.v, based, why, kn:knownNow(), t:nowT()});
+  $('decide').style.display='none';
+  if(o.v==='退く') retreat();
+  else if(o.v==='方針を変える') showResult('方針を変える','決め直す項目を、上の「決定」「要請」から選ぶ。決め直した内容は、前の内容と一緒に記録に残る。',null);
+  renderBook(); renderMoves();
+}
+function retreat(){
+  const sig=state.dec.signal||'';
+  const dest = /北/.test(sig)?'N' : /東/.test(sig)?'E' : /南/.test(sig)?'S' : /西/.test(sig)?'W' : 'arrival';
+  const had=!!sig.trim();
+  if(state.view) leaveView();
+  state.approached=false;
+  const fromIn = state.at===ENTER.to;
+  state.book.push({id:'ret|'+Date.now(), type:'act', where:state.at, target:'', verb:'退避', text:(fromIn?'穴から上がり、':'')+JP[dest]+'へ退避した（退避先を'+(had?'決めていた':'決めていなかった')+'）', retreat:true, t:nowT()});
+  goSpot(dest);
+  showResult('退避', JP[dest]+'へ退避した。'+(had?'':'退避先を決めていなかったので、到着位置へ戻った。')+'　縁に戻るには、近づき方を決め直す。決めたことは何度でも決め直せる。', null);
+}
+function evSummary(){
+  const evs=state.book.map((b,i)=>({b,i})).filter(x=>x.b.type==='event');
+  return evs.map((x,k)=>{ const nextI=(evs[k+1]||{i:state.book.length}).i, b=x.b;
+    const after=state.book.slice(x.i+1, nextI);
+    let re=null; try{ re=b.match?new RegExp(b.match):null; }catch(e){}
+    return { id:b.evId, kind:b.kind, label:b.verb, text:b.text, sec:Math.round((b.t||0)/1000), where:JP[b.where]||b.where, doing:b.doing, atFinish:!!b.atFinish,
+      who:(b.who===undefined?null:b.who), watch:b.snap.watch, trigger:b.snap.trigger, signal:b.snap.signal,
+      inTrigger: re ? re.test(b.snap.trigger) : null,
+      resp: after.filter(a=>a.type==='resp').map(a=>({v:a.verb, based:a.based||[], why:a.why||'', sec:Math.round((a.t||0)/1000)})),
+      retreat: after.filter(a=>a.retreat).map(a=>a.text),
+      redo: after.filter(a=>a.type==='dec'||a.type==='coord').map(a=>{ const ids=a.mapped&&a.mapped.length?a.mapped:[a.decId];
+        const again=state.book.slice(0,x.i).some(p=>(p.type==='dec'||p.type==='coord') && (p.mapped&&p.mapped.length?p.mapped:[p.decId]).some(id=>id&&ids.includes(id)));
+        return {k:a.target, v:a.text, sec:Math.round((a.t||0)/1000), again}; }) };
+  });
+}
+function evRow(e){
+  const resp=e.resp.length?e.resp.map(r=>r.v+(r.why?'（'+r.why+'）':'')).join('／'):'対応を決めていない';
+  return `<div class="ent event"><span class="k">開始から ${mmss(e.sec*1000)}　${esc(e.label)}${e.atFinish?'　（救助活動に移ろうとした時）':''}</span>${esc(e.text)}
+    <div class="unk"><b>その時：</b>${esc(e.where)}／${esc(e.doing)}</div>
+    ${e.who!==null?`<div class="unk"><b>誰が何で気づく：</b>${esc(e.who||'（書いていない）')}</div>`:''}
+    <div class="unk"><b>安全監視：</b>${esc(e.watch||'（決めていなかった）')}</div>
+    <div class="unk"><b>退避の基準：</b>${esc(e.trigger||'（決めていなかった）')}${e.inTrigger===null?'':(e.inTrigger?'　→ この変化は入っていた':'　→ この変化は入っていなかった')}</div>
+    <div class="unk"><b>対応：</b>${esc(resp)}${e.retreat.length?'　'+esc(e.retreat.join('／')):''}</div>
+    ${e.redo.filter(r=>r.again).length?`<div class="unk"><b>その後に決め直した：</b>${e.redo.filter(r=>r.again).map(r=>esc(r.k+' → '+r.v)).join('／')}</div>`:''}
+    ${e.redo.filter(r=>!r.again).length?`<div class="unk"><b>その後に決めた：</b>${e.redo.filter(r=>!r.again).map(r=>esc(r.k+' → '+r.v)).join('／')}</div>`:''}</div>`;
+}
+
+/* ---------- 結果（行動に現場が応える） ----------
+   S.outcomes = [{ id, label, text, short, match, cues:['手がかりの名前'], when:{ arrive:'edge', unlessFlag:'evacuated', decision:'approach', without:'言葉|言葉' }, scene:{ add:[…], moveFigure:{…} } }]
+   cues は「見れば分かった手がかり」（決めた時の「まだ見ていなかった」と同じ名前）。結果が出た時、見ていたかどうかを記録に残す
+   ・状況付与（全員に時間で起きる「問い」）とは別。結果は、その行動をした人にだけ「足される」。前提（状況付与）を消したり遅らせたりはしない
+   ・2と3だけ。1つの結果は1回だけ。判定（○×）は出さず、起きたことだけを返す */
+function ocActive(){ return !state.guided && S.outcomes && S.outcomes.length; }
+function trgRe(m){ try{ return m?new RegExp(m):null; }catch(e){ return null; } }
+function trgLine(m){   // 決めていた退避の基準に、この変化が当たるか（言葉で照らす）
+  const re=trgRe(m), tr=state.dec.trigger||''; if(!re||!tr.trim()) return '';
+  const hit=tr.split(/\n|／|、/).map(x=>x.trim()).filter(Boolean).find(x=>re.test(x));
+  return hit?`<div class="trg">決めていた退避の基準「<b>${esc(hit)}</b>」に当たる。</div>`:'';
+}
+function ocHit(o){
+  const w=o.when||{};
+  if(w.arrive && state.at!==w.arrive) return false;
+  if(w.unlessFlag && state.flags[w.unlessFlag]) return false;
+  if(w.decision){ const v=state.dec[w.decision]||''; const re=trgRe(w.without); if(re && re.test(v)) return false; }
+  return true;
+}
+function ocArrive(k){
+  if(!ocActive() || state.ended) return;
+  state.ocDone=state.ocDone||[];
+  const hits=S.outcomes.filter(o=>!state.ocDone.includes(o.id) && o.when && o.when.arrive===k && ocHit(o));
+  if(!hits.length) return;
+  hits.forEach(o=>state.ocDone.push(o.id));
+  const show=()=>{ if(['decide','evcard','occard'].some(id=>$(id).style.display==='block')){ setTimeout(show,400); return; } ocFire(hits); };
+  setTimeout(show, 900);   // 立ち位置へ移り終わってから
+}
+function ocFire(hits){
+  const last=[...state.book].reverse().find(b=>b.type!=='event'&&b.type!=='resp'&&b.type!=='outcome');
+  const doing=last?([last.target,last.verb].filter(Boolean).join('　')+(last.type==='dec'||last.type==='coord'?'：'+last.text:'')):'';
+  const kn=knownNow();
+  const so=hits.find(o=>o.sound)||hits.find(o=>/ひび/.test(o.label||'')); if(so) SND.once(so.sound||'crack');
+  hits.forEach(o=>{
+    if(o.scene){ if(o.scene.add) post({addFixed:JSON.parse(JSON.stringify(o.scene.add))}); if(o.scene.moveFigure) post({moveFigure:o.scene.moveFigure}); }
+    state.book.push({id:'oc|'+o.id, type:'outcome', ocId:o.id, where:state.at, target:'結果', verb:o.label, text:o.text, short:o.short||('結果：'+o.label), t:nowT(),
+      doing, kn, snap:{ trigger:state.dec.trigger||'', approach:state.dec.approach||'', evac:!!state.flags.evacuated }, match:o.match||'',
+      cues:(o.cues||[]).map(n=>({ name:n, seen:!kn.unknown.includes(n) })) });
+  });
+  renderBook(); closeVerb();
+  const m=hits.map(o=>o.match).filter(Boolean).join('|');
+  $('occard').innerHTML=`<div class="card">
+    <div class="evk">結果　開始から ${mmss(nowT())}</div>
+    ${hits.map(o=>`<h3>${esc(o.label)}</h3><div class="evt">${esc(o.text)}</div>`).join('')}
+    ${trgLine(m)}
+    <div class="btnrow"><button class="btn" onclick="ocClose(false)">続ける</button><button class="btn sub" onclick="ocClose(true)">退く</button></div>
+  </div>`;
+  $('occard').style.display='block';
+}
+function ocClose(back){
+  const ids=state.book.filter(b=>b.type==='outcome'&&!b.resp).map(b=>{ b.resp=back?'退いた':'続けた'; return b; });
+  $('occard').style.display='none';
+  if(back) retreat(); else renderBook();
+}
+function ocSummary(){
+  return state.book.filter(b=>b.type==='outcome').map(b=>{ const re=trgRe(b.match);
+    return { id:b.ocId, label:b.verb, text:b.text, sec:Math.round((b.t||0)/1000), where:JP[b.where]||b.where, doing:b.doing||'',
+      unknown:(b.kn&&b.kn.unknown)||[], cues:b.cues||[], approach:b.snap.approach, trigger:b.snap.trigger,
+      inTrigger: re&&b.snap.trigger ? re.test(b.snap.trigger) : null, resp:b.resp||'' }; });
+}
+function ocRow(o){
+  return `<div class="ent outcome"><span class="k">開始から ${mmss(o.sec*1000)}　${esc(o.label)}</span>${esc(o.text)}
+    <div class="unk"><b>その時：</b>${esc(o.where)}${o.doing?'／'+esc(o.doing):''}</div>
+    ${o.approach?`<div class="unk"><b>近づき方：</b>${esc(o.approach)}</div>`:''}
+    ${o.cues.length?`<div class="unk"><b>見れば分かった手がかり：</b>${o.cues.map(c=>esc(c.name)+(c.seen?'（見ていた）':'（見ていなかった）')).join('・')}</div>`:''}
+    <div class="unk"><b>退避の基準：</b>${esc(o.trigger||'（決めていなかった）')}${o.inTrigger===null?'':(o.inTrigger?'　→ 当たる':'　→ 当たらない')}</div>
+    <div class="unk"><b>その後：</b>${esc(o.resp||'（選んでいない）')}</div></div>`;
+}
+
+/* ---------- 書き留める：項目に当たらない判断や注意をログへ ---------- */
+function openNote(){
+  state.open={note:true};
+  $('decide').innerHTML=`<div class="card">
+    <h3>書き留める</h3><p class="lead" style="margin:0 0 6px;font-size:.84rem">項目に当たらない判断や、隊員への注意など。一言でログに残す。</p>
+    <textarea id="dv" placeholder="例：ガス検知器を携行させる／進入前に注意点を再確認"></textarea>
+    <div class="row2"><button class="btn" onclick="commitNote()">ログに残す</button><button class="btn sub" onclick="$('decide').style.display='none'">やめる</button></div>
+  </div>`;
+  $('decide').style.display='block'; $('decide').scrollTop=0;
+}
+function commitNote(){
+  const v=($('dv')?$('dv').value.trim():''); if(!v){ alert('内容を入れてください。'); return; }
+  state.book.push({id:'note|'+Date.now(), type:'note', where:state.at, target:'', verb:'書き留め', text:v, t:nowT()});
+  $('decide').style.display='none'; renderBook();
+}
+
+/* ---------- ログ ---------- */
+function toggleBook(){ $('book').classList.toggle('open'); closeMenus(); }
+function toggleDec(){ closeMenus('decmenu'); if(state.hidden){ openFreeDecide(); return; } $('decmenu').classList.toggle('open'); renderDecMenu(); }
+function toggleCoord(){ if(state.hidden){ closeMenus(); openFreeCoord(); return; } toggleHQ(); }
+function renderDecMenu(){
+  const ds=S.decisions.filter(d=>!isReq(d)), cs=S.decisions.filter(isReq);
+  const item=(d,menu)=>`<button class="mi ${state.dec[d.id]?'done':''}" onclick="$('${menu}').classList.remove('open');openDecide('${d.id}')">${esc(d.mlabel||d.label)}<span>${state.dec[d.id]?esc(String(state.dec[d.id]).slice(0,22)):esc(qOf(d))}</span></button>`;
+  $('decmenu').innerHTML=GROUPS.map(g=>{ const its=ds.filter(d=>grpOf(d)===g.id); return its.length?`<div class="mg">${esc(g.label)}</div>`+its.map(d=>item(d,'decmenu')).join(''):''; }).join('');
+  $('comenu').innerHTML=cs.map(d=>item(d,'comenu')).join('');
+  $('askmenu').innerHTML=ASKTO.map(a=> askOpen(a)
+    ? `<button class="mi" onclick="openAsk('${a.id}')">${esc(a.label)}<span>何を聞くかは自分で書く</span></button>`
+    : `<div class="mi lock">${esc(a.label)}<span>要請すると聞ける</span></div>`).join('');
+  $('askN').textContent = state.book.filter(b=>b.type==='ask').length;
+  if($('repN')) $('repN').textContent = state.book.filter(b=>b.type==='report').length;
+  $('coN').textContent = state.hidden ? state.book.filter(b=>b.type==='coord').length : cs.filter(d=>state.dec[d.id]).length;
+  $('coT').textContent = state.hidden ? '?' : cs.length;
+  $('decN').textContent = state.hidden ? state.book.filter(b=>b.type==='dec').length : ds.filter(d=>state.dec[d.id]).length;
+  $('decT').textContent = state.hidden ? '?' : ds.length;
+}
+/* 項目を隠して決める：自由記述。何を決めるかも自分で */
+function openFreeDecide(vid){
+  const obs=evis();
+  state.open={free:true, based:[], vid:(typeof vid==='string'?vid:null)};
+  $('decide').innerHTML=`<div class="card">
+    <h3>${state.open.vid?esc(vName(state.open.vid))+'について、何を決めるか':'今、何を決めるか'}</h3>
+    <p class="lead" style="margin:0 0 6px;font-size:.84rem">項目は示さない。決めることと、その内容を、自分の言葉で。</p>
+    <textarea id="dv" placeholder="例：○○について、△△とする"></textarea>
+    ${whyHTML()}
+    ${eviHTML()}
+    <div class="btnrow"><button class="btn" onclick="commitFree()">決める</button><button class="btn sub" onclick="$('decide').style.display='none'">やめる</button></div>
+  </div>`;
+  $('decide').style.display='block'; $('decide').scrollTop=0;
+}
+// 自由記述を、標準の項目に当てる（言葉で判定。後で付け替えられる）
+// 12-15：作成画面で項目の「見分ける言葉」（decisions[].kw）を書いた時はそれを使う。外した項目には当てない。足した項目も kw があれば当てる
+const MAP_DEF=[
+  {id:'evac',    re:/避難|離れ|警戒区域|規制|人だかり|野次馬|誘導|下がらせ|遠ざけ/},
+  {id:'deploy',  re:/部署|車両の位置|車両を|停め|止め/},
+  {id:'approach',re:/近づ|接近|確保ロープ|フィックス|はしごを横|荷重を分散/},
+  {id:'angle',   re:/離隔|安息角|ゾーニング|統制ライン|ウォーム|ホット|\d+\s*[°度]/},
+  {id:'rescue',  re:/救出|三脚|ハイライン|つるべ|三連はしご|吊り上げ|降下|進入/},
+  {id:'watch',   re:/監視|センサー|定点|印を付け/},
+  {id:'trigger', re:/退避|亀裂|崩れ|異常な音|数値が上が|水位|中止/},
+  {id:'signal',  re:/合図|無線|警笛|拡声|退避先|経路/},
+  {id:'escape',  re:/脱出|はしごを残|引き上げ/},
+  {id:'ppe',     re:/装備|呼吸器|エアライン|墜落制止|ガス検知器|保護具/},
+  {id:'units',   re:/要請|増強|救急隊|はしご車|化学隊|指揮隊|ドローン|業者|応援/},
+  {id:'contact', re:/照会|台帳|管路図|埋設物|管理者|リエゾン|警察|水道|ガス会社|連絡/},
+];
+function kwRe(s){ const w=String(s||'').split(/[｜|、,，\n]+/).map(x=>x.trim()).filter(Boolean).map(x=>x.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')); return w.length?new RegExp(w.join('|')):null; }
+const MAP=(()=>{ const out=[], dOf=id=>S.decisions.find(x=>x.id===id);
+  MAP_DEF.forEach(m=>{ const d=dOf(m.id); if(m.id!=='approach' && !d) return;
+    let re=m.re; if(d && d.kw!==undefined){ re=kwRe(d.kw); if(re && m.id==='angle') re=new RegExp(re.source+'|\\d+\\s*[°度]'); }
+    if(re) out.push({id:m.id, re}); });
+  S.decisions.forEach(d=>{ if(d.kw && !MAP_DEF.some(m=>m.id===d.id)){ const re=kwRe(d.kw); if(re) out.push({id:d.id, re}); } });
+  return out; })();
+function mapFree(text){ return MAP.filter(m=>m.re.test(text)).map(m=>m.id); }
+function commitFree(){
+  const v=($('dv')?$('dv').value.trim():''); if(!v){ alert('内容を入れてください。'); return; }
+  const obs=evis();
+  const based=state.open.based.map(i=>obs[i]).filter(Boolean).map(shortOf);
+  const why=$('dwhy')?$('dwhy').value.trim():'';
+  const ids=mapFree(v);
+  const vid=state.open.vid || ((state.vfound||[]).length && Object.values(VMAP).some(re=>re.test(v)) ? state.vfound[state.vfound.length-1].id : null);   // 要救助者のことは、その人（触れていなければ最後に見つけた人）に当てる
+  if(vid) Object.keys(VMAP).forEach(k=>{ if(VMAP[k].test(v) && vIds(vid).includes('v_'+vid+'_'+k)) ids.push('v_'+vid+'_'+k); });
+  state.book.push({id:'dec|free|'+Date.now(), type:'dec', where:state.at, decId:ids[0]||null, mapped:ids, target:'決めた', verb:'', text:v, based, why, kn:knownNow(), t:nowT()});
+  ids.forEach(id=>{ state.dec[id]=(state.dec[id]?state.dec[id]+'\n':'')+v; });
+  if(ids.includes('evac')) evacApply(v);
+  if(ids.includes('approach')){ state.approached=!/近づかない/.test(v); if(!state.approached) evStart(); }
+  vTreatCheck();
+  $('decide').style.display='none'; renderBook(); renderMoves();
+}
+function remap(i, id, on){   // 記録画面での付け替え
+  const b=state.book[i]; if(!b) return; b.mapped=mapOf(b);
+  const j=b.mapped.indexOf(id); if(on&&j<0) b.mapped.push(id); if(!on&&j>=0) b.mapped.splice(j,1);
+  renderCoverage();
+}
+function mapOf(b){ return b.mapped||(b.decId?[b.decId]:[]); }   // 調整で書いた分は、自分の項目に当たっている
+function renderCoverage(){
+  const el=$('coverage'); if(!el) return;
+  const decs=state.book.map((b,i)=>({b,i})).filter(x=>x.b.type==='dec'||x.b.type==='coord');
+  const covered=new Set(); decs.forEach(x=>(x.b.mapped||[x.b.decId]).forEach(id=>{ if(id) covered.add(id); }));
+  el.innerHTML=`<div class="cov">${S.decisions.map(d=>`<span class="cv ${covered.has(d.id)?'on':''}">${covered.has(d.id)?'✓':'－'} ${esc(d.label)}</span>`).join('')}</div>
+    <p class="unseen" style="margin:10px 0 4px">書いたものが、どの項目に当たるか。外れていれば付け替えてください。</p>
+    ${decs.map(x=>`<div class="ent dec"><span class="k">${esc(x.b.text.slice(0,60))}${x.b.text.length>60?'…':''}</span>
+      <div class="tags">${S.decisions.map(d=>`<label class="tg ${mapOf(x.b).includes(d.id)?'on':''}"><input type="checkbox" ${mapOf(x.b).includes(d.id)?'checked':''} onchange="remap(${x.i},'${d.id}',this.checked)">${esc(d.label)}</label>`).join('')}</div></div>`).join('')}`;
+}
+function renderBook(){
+  $('bookN').textContent=state.book.length+1;
+  $('bookBody').innerHTML=`<div class="ent"><span class="k">到着時</span>${esc(S.given)}</div>`+
+    state.book.map((b,i)=>`<div class="ent ${b.type}"><span class="k">${esc(JP[b.where])}　${esc(b.target)}${b.target?'　':''}${esc(b.verb)}${b.photo?` <a class="phl" onclick="reshow(${i})">写真</a>`:''}</span>${b.type==='report'?repHTML(b):esc(b.text)}
+      ${b.why?`<div class="why">${esc(b.why)}</div>`:''}${b.based&&b.based.length?`<div class="based">${b.based.map(esc).join('／')}</div>`:''}</div>`).join('');
+  renderDecMenu();
+}
+
+/* ---------- 終了 ---------- */
+function openEnd(final){
+  const seen=new Set(state.book.filter(b=>b.type==='obs').map(b=>b.target));
+  const all=allTargets();
+  const unseen=all.filter(l=>!seen.has(l));
+  const decs=state.book.filter(b=>b.type==='dec'), coords=state.book.filter(b=>b.type==='coord'), asks=state.book.filter(b=>b.type==='ask'), reps=state.book.filter(b=>b.type==='report');
+  const answers=state.book.filter(b=>/^inq\|/.test(String(b.id)));
+  const site=S.site, R=site.dia/2, deg=parseInt((state.dec.angle||'').replace(/[^\d]/g,''),10)||null;
+  const zone= deg ? (()=>{ const sd=site.depth/Math.tan(deg*Math.PI/180); return `安息角${deg}°：縁から${sd.toFixed(1)}m、全幅${(site.dia+sd*2).toFixed(1)}m`; })() : '離隔距離は決めていない';
+  const row=(b)=>`<div class="ent dec"><span class="k">${esc(b.target)}</span>${esc(b.text)}${b.why?`<div class="why">${esc(b.why)}</div>`:''}${b.based&&b.based.length?`<div class="based">${b.based.map(esc).join('／')}</div>`:''}${b.kn&&b.kn.unknown.length?`<div class="unk">決めた時、まだ見ていなかった：${b.kn.unknown.map(esc).join('・')}</div>`:''}</div>`;
+  $('end').innerHTML=`<div class="wrap">
+    <h1>${final?'救助活動に移る':'記録'}</h1>
+    <p class="lead">${final?'決めた活動を、右の現場に置いた。ドラッグで見回し、ホイールで寄れる。':'触った物は残り、触らなかった物は残らなかった。'}</p>
+    ${state.hidden?`<div class="sec"><h3>何を決められたか</h3><div id="coverage"></div></div>`:''}
+    <div class="sec"><h3>活動の根拠</h3>
+      <div class="ent"><span class="k">離隔距離</span>${esc(zone)}</div>
+      ${decs.map(row).join('')||'<div class="unseen">決定がない。</div>'}</div>
+    <div class="sec"><h3>指揮本部への報告</h3>${reps.length?reps.map(b=>`<div class="ent report"><span class="k">${esc(b.verb)}　${mmss(b.t||0)}　${esc(JP[b.where]||'')}</span>${repHTML(b)}${b.based&&b.based.length?`<div class="based">${b.based.map(esc).join('／')}</div>`:''}</div>`).join(''):'<div class="unseen">報告していない。</div>'}</div>
+    <div class="sec"><h3>指揮本部に聞いたこと</h3>${asks.length?asks.map(b=>`<div class="ent ask"><span class="k">${esc(b.verb||'')}</span>${esc(b.text)}${b.why?`<div class="why">${esc(b.why)}</div>`:''}</div>`).join(''):'<div class="unseen">聞いていない。</div>'}
+      ${answers.length?`<div class="lab" style="margin-top:8px">返ってきた答え</div>`+answers.map(b=>`<div class="ent"><span class="k">${esc(b.target)}</span>${esc(b.text)}</div>`).join(''):''}</div>
+    <div class="sec"><h3>要請した事項</h3>${coords.length?coords.map(row).join(''):'<div class="unseen">要請していない。</div>'}</div>
+    ${S.enter?`<div class="sec"><h3>穴に入った時</h3>${entryHTML()}</div>`:''}
+    ${evSummary().length?`<div class="sec"><h3>状況の変化と対応</h3>${evSummary().map(evRow).join('')}</div>`:''}
+    ${ocSummary().length?`<div class="sec"><h3>結果（行動に現場が応えた）</h3>${ocSummary().map(ocRow).join('')}</div>`:''}
+    <div class="sec"><h3>見なかった物</h3>${unseen.length?unseen.map(u=>`<div class="unseen">・${esc(u)}</div>`).join(''):'<div class="unseen">すべて見た。</div>'}</div>
+    <div class="sec"><h3>流れ</h3>${state.book.map((b,i)=>`<div class="ent ${b.type}"><span class="k">${i+1}　${esc(JP[b.where])}</span>${esc(b.target)}　${esc(b.verb)}${(b.type==='dec'||b.type==='coord'||b.type==='ask'||b.type==='note'||b.type==='report')?' → '+esc(b.text):''}</div>`).join('')}</div>
+    <div class="sec"><h3>話し合いの視点</h3>${S.discuss.map(x=>`<p style="font-size:.88rem;line-height:1.8;margin:6px 0">${esc(x)}</p>`).join('')}</div>
+    <h3 style="margin-top:18px">照らす基準（マニュアル準拠）</h3>
+    ${S.reference.map(r=>`<details class="univ"><summary>${esc(r.title)}</summary><ul>${r.items.map(i=>`<li>${esc(i)}</li>`).join('')}</ul></details>`).join('')}
+    <div class="save-box"><b>記録を保存する</b><p>隊で持ち寄るために、この記録をファイルに残す。番号を入れて押す。</p>
+      <div class="row2"><label style="font-size:.82rem;color:var(--dim)">番号</label><input id="save-no" type="text" inputmode="numeric" autocomplete="off" value="${state.no||1}" oninput="const n=saveNo(this.value); if(n) state.no=n;" onkeydown="if(event.key==='Enter') saveRecord();">
+      <button class="btn" onclick="saveRecord()">記録を保存</button><span id="save-msg" class="unseen"></span></div></div>
+    <div class="btnrow">${final?'<button class="btn sub" onclick="backToSite()">現場に戻って続ける</button>':'<button class="btn sub" onclick="$(\'end\').style.display=\'none\'">現場に戻る</button>'}</div>
+  </div>`;
+  $('end').className = final ? 'side' : '';
+  $('end').style.display='block';
+  if(state.hidden) renderCoverage();
+}
+
+/* 穴に入った時のまとめ（終わりの記録と、記録のファイル） */
+function entrySummary(){
+  const D=id=>(S.decisions.find(x=>x.id===id)||{label:id}).label;
+  return (state.entries||[]).map((e,k)=>{ const t1=e.out==null?nowT():e.out;
+    const inBook=state.book.filter(b=>b.where===ENTER.to && b.t>=e.t && b.t<=t1);
+    const later=state.book.filter(b=>(b.type==='dec'||b.type==='coord') && b.decId!=='enter' && b.t>e.t).map(b=>({k:b.target, v:b.text, sec:Math.round(b.t/1000)}));
+    return { n:k+1, sec:Math.round(e.t/1000), out:e.out==null?null:Math.round(e.out/1000), stay:Math.round((t1-e.t)/1000), how:e.how,
+      missing:e.missing.map(D), dec:Object.entries(e.dec).map(([id,v])=>({k:D(id), v})),
+      seen:[...new Set(inBook.filter(b=>b.type==='obs').map(b=>b.target+'　'+(b.vid?b.vid.split('|')[1]:String(b.verb).replace(/（.*$/,''))))],
+      acts:inBook.filter(b=>b.type==='act'&&!['移動','穴から出た',S.finish.label].includes(b.verb)).map(b=>b.verb+(b.text?'：'+b.text:'')),
+      events:inBook.filter(b=>b.type==='event').map(b=>b.verb),
+      cue: e.cue ? { sec:Math.round(e.cue.t/1000), label:CUE.label, choice:e.cue.choice||'（選んでいない）', escape:e.cue.escape||'', how:e.cue.how||'', trigger:e.cue.trigger||'',
+        inTrigger: (()=>{ const re=trgRe(CUE.match); return re&&e.cue.trigger ? re.test(e.cue.trigger) : null; })() } : null,
+      later: k===state.entries.length-1 ? later : [] }; });
+}
+function entryHTML(){
+  const es=entrySummary();
+  const pat=(S.patterns&&S.patterns.length)?`<div class="unk"><b>ケース：</b>${PATIDX+1}${Object.keys(S.randoms||{}).map(k=>'　'+esc((S.randomNames||{})[k]||k)+'：'+((RND[k]||0)+1)).join('')}</div>`:'';
+  if(!es.length) return pat+'<div class="unseen">穴に入っていない。</div>';
+  return pat+es.map(e=>`<div class="ent act"><span class="k">${es.length>1?e.n+'回目　':''}開始から ${mmss(e.sec*1000)}　中に ${mmss(e.stay*1000)}${e.out==null?'（入ったまま）':''}</span>入り方：${esc(e.how)}
+    <div class="unk"><b>入る時に決めていなかった：</b>${e.missing.length?esc(e.missing.join('・')):'なし（全部決めていた）'}</div>
+    <div class="unk"><b>中で確かめた：</b>${e.seen.length?esc(e.seen.join('・')):'（何も確かめていない）'}</div>
+    ${e.acts.length?`<div class="unk"><b>中でしたこと：</b>${esc(e.acts.join('／'))}</div>`:''}
+    ${e.cue?`<div class="unk"><b>中で${esc(e.cue.label)}時：</b>${esc(e.cue.choice)}${e.cue.choice==='出た'?'（'+(e.cue.escape?'決めていた脱出方法「'+esc(e.cue.escape.split('\n')[0])+'」で上がった':'脱出方法を決めていなかった。その場で「'+esc(e.cue.how)+'」')+'）':''}${e.cue.inTrigger===null?'':(e.cue.inTrigger?'　退避の基準に入っていた':'　退避の基準に入っていなかった')}</div>`:''}
+    ${e.events.length?`<div class="unk"><b>中にいる時の変化：</b>${esc(e.events.join('・'))}</div>`:''}
+    ${e.later.length?`<div class="unk"><b>入った後に決めた・決め直した：</b>${e.later.map(x=>esc(x.k+' → '+x.v)).join('／')}</div>`:''}</div>`).join('');
+}
+
+/* ---------- 記録の保存（まとめ画面で読む） ---------- */
+
+/* ---------- 記録の保存 ---------- */
+function recordData(){
+  const seen=new Set(state.book.filter(b=>b.type==='obs').map(b=>b.target));
+  const all=allTargets();
+  const decs=state.book.filter(b=>b.type==='dec'||b.type==='coord');
+  const covered=new Set(); decs.forEach(b=>mapOf(b).forEach(id=>{ if(id) covered.add(id); }));
+  return { v:2, ver:TOOL_VER, id:S.id, title:S.title, no:(saveNo(($('save-no')||{}).value)||state.no||1),
+    mode:{guided:'順を追って進む',free:'順番は自分で決める',hidden:'やることも自分で見つける'}[state.mode],
+    sec:Math.round((nowT())/1000), at:new Date().toISOString().slice(0,16).replace('T',' '),
+    seen:[...seen], unseen:all.filter(l=>!seen.has(l)),
+    asks: state.book.filter(b=>b.type==='ask').map(b=>({to:b.verb, text:b.text, why:b.why||'', t:Math.round((b.t||0)/1000)})),
+    reports: state.book.filter(b=>b.type==='report').map(b=>Object.assign({n:b.verb, where:JP[b.where]||'', based:b.based||[], t:Math.round((b.t||0)/1000)}, b.rep||{})),
+    // 自分で見つける進み方は、書いたものの当てはめ（記録画面で付け替えた後）から中身を作る
+    victims:(state.vfound||[]).map(f=>({id:f.id, no:f.no, label:f.label, sec:Math.round(f.t/1000)})),
+    items: S.decisions.map(d=>({id:d.id, k:d.label, coord:isReq(d), group:grpOf(d), gl:d.victim?'要救助者：'+((vDef(d.victim)||{}).label||d.victim):((GROUPS.find(g=>g.id===grpOf(d))||{}).label),   // 見出しの名前も記録に（作成画面で変えた時、まとめ画面が同じ名前で出す）
+      v: state.hidden ? decs.filter(b=>mapOf(b).includes(d.id)).map(b=>b.text).join('\n') : (state.dec[d.id]||''),
+      covered:covered.has(d.id),
+      why:(decs.filter(b=>mapOf(b).includes(d.id)).map(b=>b.why).filter(Boolean).join('／')),
+      based:[...new Set(decs.filter(b=>mapOf(b).includes(d.id)).flatMap(b=>b.based||[]))],
+      unknown:(()=>{ const l=decs.filter(b=>mapOf(b).includes(d.id)).pop(); return l&&l.kn?l.kn.unknown:[]; })() })),
+    approach: state.dec.approach||'', first:(state.book.find(b=>b.type!=='act')||{}).target||'',
+    timeline: state.book.map((b,i)=>({n:i+1,type:b.type,where:b.where,target:b.target,verb:b.verb,text:b.text,based:b.based||[],t:Math.round((b.t||0)/1000)})),
+    events: evSummary(), evOn: !!state.evOn, sound: !!state.sound, outcomes: ocSummary(), clock: document.body.classList.contains('showclock'),
+    entries: S.enter ? entrySummary() : undefined,
+    pattern: (S.patterns&&S.patterns.length) ? PATIDX+1 : undefined,
+    randoms: Object.keys(S.randoms||{}).length ? Object.fromEntries(Object.keys(S.randoms).map(k=>[(S.randomNames||{})[k]||k, (RND[k]||0)+1])) : undefined,
+  };
+}
+// 番号は自由に入れる（全角の数字も可）。1以上の整数だけ受け付ける
+function saveNo(v){ const t=String(v==null?'':v).replace(/[０-９]/g,c=>String.fromCharCode(c.charCodeAt(0)-0xFEE0)).replace(/[\s　]/g,'');
+  return /^[0-9]+$/.test(t) && parseInt(t,10)>0 ? parseInt(t,10) : 0; }
+function saveRecord(){
+  const el=$('save-no'), m0=$('save-msg');
+  if(el && !saveNo(el.value)){ if(m0) m0.textContent='番号は1以上の数字で入れてください'; el.focus(); return; }
+  const d=recordData(); state.no=d.no;
+  const body='/* 状況評価訓練の記録。まとめ画面で読み込む */\nRECORD('+JSON.stringify(d)+');\n';
+  const b=new Blob([body],{type:'text/javascript;charset=utf-8'}); const u=URL.createObjectURL(b); const a=document.createElement('a');
+  a.href=u; a.download='記録_'+String(d.no).padStart(2,'0')+'.js'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(u),1000);
+  const m=$('save-msg'); if(m) m.textContent='保存した：記録_'+String(d.no).padStart(2,'0')+'.js';
+}
+
+/* ---------- 起動 ---------- */
+$('ttl').textContent=S.title; $('lead').textContent=S.intro;
+// 写真のファイルが有るかを先に確かめる（有る印だけ出す）
+// random：毎回かわる物（後部座席など）に合わせて、photo・note・data を配列で分ける（番号順）。始めた時に1つに決まる
+PHOTOS.forEach(p=>{ if(!p.data || p.random) [].concat(p.photo||[]).forEach(n=>checkPhoto(n, ()=>{ if(f3) refreshPhotos(); })); });
+function pickPhotoRandoms(){ PHOTOS.forEach(p=>{ if(!p.random) return; const i=p.random==='case'?PATIDX:(RND[p.random]||0);   // random:'case' はケースの番号で替わる
+  ['photo','note','data','short'].forEach(k=>{ if(Array.isArray(p[k])) p[k]=p[k][i]; }); }); }
+(S.events||[]).forEach(e=>(e.update||[]).forEach(u=>{ if(u.photo) checkPhoto(u.photo); }));
+PHOTOS.forEach(p=>(p.alt||[]).forEach(a=>{ if(a.photo) checkPhoto(a.photo); }));
+if(S.outcomes&&S.outcomes.length) $('evnote').textContent='2と3では、行動によって、現場がそれに応えることがある（結果）。どう判断したかも記録に残る。1では起きない。';
+if(S.events&&S.events.length) $('optevrow').style.display='';
+if(S.sound===false){ const r=$('optsnd'); if(r) r.closest('.optrow').style.display='none'; }   // 作成画面で「使わない」
+else if(S.sound && S.sound.start===0){ const r=$('optsnd'); if(r) r.checked=false; }      // 「最初は出さない」（訓練する人が入れられる）
+if(S.patterns&&S.patterns.length>1){ const el=document.createElement('p'); el.className='selrow';
+  el.innerHTML='ケース：<select id="patSel"><option value="">毎回かわる</option>'+S.patterns.map((_,i)=>`<option value="${i+1}">${i+1}</option>`).join('')+'</select>　隊で比べる時は、全員同じ番号にする。';
+  document.querySelector('#intro .modes').before(el); }
+Object.entries(S.randoms||{}).forEach(([k,L])=>{ if(L<2) return; const el=document.createElement('p'); el.className='selrow';
+  el.innerHTML=`${esc((S.randomNames||{})[k]||k)}：<select id="rnd_${k}"><option value="">毎回かわる</option>${Array.from({length:L},(_,i)=>`<option value="${i+1}">${i+1}</option>`).join('')}</select>`;
+  document.querySelector('#intro .modes').before(el); });
+/* ===== 音（Web Audio。音もネットも使わず、ブラウザの中で作る） =====
+   街の音（いつも）・エンジン（かかったまま、止めると消える）・流れ込む水（水が増える変化で）・土が落ちる（小さな変化・側壁の崩れ）・
+   ひび（縁のひびの変化・結果）・ガス検知器（ガスを測った時）。立ち位置で大きさ・こもり方・穴の中の響きが変わる。
+   中身：sound:{city,engine,flow}、events[].sound（'crack'|'soil'|{flow:n}）、outcomes[].sound、動詞の sound:{gas:n}、enter.cue.soundLead（秒）。
+   無ければ中身から推し量る（前に作った想定でも鳴る） */
+const SND=(()=>{
+  const rnd=(a,b)=>a+Math.random()*(b-a), wrap=(i,n)=>((i%n)+n)%n;
+  const BASE={ city:0.42, engine:0.8, flow:0.42, soil:0.95, crack:1.0, gas:0.24 };
+  const PAN ={ city:0, engine:0.25, flow:-0.25, soil:-0.12, crack:0.1, gas:0.3 };
+  const P={   // 立ち位置ごとの [大きさ, こもり（Hz）]
+    city:  { arrival:[1.0,2600], edge:[0.75,1800], around:[0.85,2200], inside:[0.25,450], high:[0.9,2000] },
+    engine:{ arrival:[0.16,380], edge:[0.55,850],  around:[0.35,600],  inside:[1.0,1600], high:[0.08,300] },
+    flow:  { arrival:[0.07,1100],edge:[0.42,2600], around:[0.25,1800], inside:[1.0,6500], high:[0.05,800] },
+    soil:  { arrival:[0.0,3000], edge:[0.3,3500],  around:[0.2,3000],  inside:[1.0,9500], high:[0.0,1000] },
+    crack: { arrival:[0.45,2400],edge:[1.0,9000],  around:[0.8,6000],  inside:[0.7,2200], high:[0.3,1500] },
+    gas:   { arrival:[1,9000], edge:[1,9000], around:[1,9000], inside:[1,9000], high:[1,9000] } };
+  const WET={ arrival:0, edge:0.1, around:0.05, inside:0.55, high:0 };
+  const C={}; let ctx=null, M=null, pos='arrival', muted=false; const LIVE={}; const log=[];
+  const L=(k,x)=>log.push({t:Math.round(nowT()/100)/10, k, x});
+  function norm(d,p){ let m=0; for(let i=0;i<d.length;i++){ const a=Math.abs(d[i]); if(a>m) m=a; } if(m>0){ const k=p/m; for(let i=0;i<d.length;i++) d[i]*=k; } return d; }
+  function buf(d){ const b=ctx.createBuffer(1,d.length,ctx.sampleRate); b.getChannelData(0).set(d); return b; }
+  const G={
+    engine(sr){ const sec=4, n=Math.round(sr*sec), d=new Float32Array(n), N=101, Pp=n/N, cyl=[1,0.9,1.07,0.95];
+      for(let i=0;i<N;i++){ const st=Math.round(i*Pp+(Math.random()-0.5)*Pp*0.05), a=cyl[i%4]*rnd(0.93,1.07), Ln=Math.round(Pp*1.8), w=Pp*rnd(0.5,0.6), w2=Pp*0.13;
+        for(let j=0;j<Ln;j++){ const env=(1-Math.exp(-j/(Pp*0.03)))*Math.exp(-j/(Pp*0.24));
+          d[wrap(st+j,n)]+=a*env*(0.66*Math.sin(2*Math.PI*j/w)+0.28*Math.sin(2*Math.PI*j/w2)*Math.exp(-j/(Pp*0.12))+0.14*(Math.random()*2-1)); } }
+      const f=N/sec; for(let i=0;i<n;i++){ const t=i/sr; d[i]+=0.22*Math.sin(2*Math.PI*f*t)+0.1*Math.sin(2*Math.PI*2*f*t+0.7); }
+      for(let i=0;i<N*2;i++){ const st=Math.round(i*Pp/2+rnd(-20,20)); for(let j=0;j<60;j++) d[wrap(st+j,n)]+=0.03*Math.exp(-j/12)*(Math.random()*2-1); }
+      return norm(d,0.85); },
+    flow(sr){ const sec=6, n=sr*sec, d=new Float32Array(n);
+      for(let i=0;i<n;i++){ const x=i/n; d[i]=(Math.random()*2-1)*0.22*(0.75+0.25*Math.sin(2*Math.PI*2*x))*(0.85+0.15*Math.sin(2*Math.PI*5*x+1)); }
+      for(let b=0;b<sec*55;b++){ const st=Math.floor(Math.random()*n), f0=rnd(380,1400), f1=f0*rnd(1.15,1.7), Ln=Math.round(sr*rnd(0.008,0.035)), a=rnd(0.08,0.4); let ph=0;
+        for(let j=0;j<Ln;j++){ const x=j/Ln; ph+=2*Math.PI*(f0+(f1-f0)*x)/sr; d[(st+j)%n]+=a*Math.sin(ph)*Math.exp(-x*4)*(j<30?j/30:1); } }
+      return norm(d,0.8); },
+    soil(sr){ const sec=3.2, n=Math.round(sr*sec), d=new Float32Array(n); let prev=0, lo=0;
+      for(let i=0;i<n;i++){ const t=i/sr, e=Math.min(1,t/0.25)*Math.exp(-Math.max(0,t-0.3)/0.9); lo+=0.35*((Math.random()*2-1)-lo); d[i]+=0.09*e*lo; }
+      for(let g=0;g<90;g++){ const t=0.04+2.7*Math.pow(Math.random(),1.7), st=Math.round(t*sr), Ln=Math.round(sr*rnd(0.002,0.01)), a=rnd(0.1,0.55)*Math.exp(-t/1.6);
+        for(let j=0;j<Ln&&st+j<n;j++){ const w=Math.random()*2-1, v=w-prev; prev=w; d[st+j]+=a*v*Math.exp(-j/(Ln*0.35)); } }
+      for(let k=0;k<7;k++){ const t=rnd(0.08,2.3), st=Math.round(t*sr), Ln=Math.round(sr*rnd(0.07,0.16)), f=rnd(70,160), a=rnd(0.35,0.8)*Math.exp(-t/2);
+        for(let j=0;j<Ln&&st+j<n;j++) d[st+j]+=a*Math.exp(-j/(Ln*0.25))*(0.7*Math.sin(2*Math.PI*f*j/sr)+0.3*(Math.random()*2-1)*Math.exp(-j/(Ln*0.05))); }
+      return norm(d,0.9); },
+    crack(sr){ const sec=1.8, n=Math.round(sr*sec), d=new Float32Array(n); let prev=0;
+      const s0=Math.round(0.02*sr); for(let j=0;j<Math.round(sr*0.05);j++){ const w=Math.random()*2-1, v=w-prev; prev=w; d[s0+j]+=v*Math.exp(-j/(sr*0.006)); }
+      let t=0.06; for(let k=0;k<34;k++){ t+=rnd(0.004,0.028)*(1+k/20); const st=Math.round(t*sr), Ln=Math.round(sr*rnd(0.001,0.004)), a=0.6*Math.exp(-k/14)*rnd(0.5,1);
+        for(let j=0;j<Ln&&st+j<n;j++){ const w=Math.random()*2-1, v=w-prev; prev=w; d[st+j]+=a*v*Math.exp(-j/(Ln*0.4)); } }
+      const s1=Math.round(0.03*sr); let br=0; for(let j=0;j<Math.round(sr*0.7)&&s1+j<n;j++){ const x=j/sr; br=br*0.985+(Math.random()*2-1)*0.05; d[s1+j]+=Math.exp(-x/0.22)*(0.5*Math.sin(2*Math.PI*52*x)+1.2*br); }
+      return norm(d,0.95); },
+    city(sr){ const sec=8, n=sr*sec, d=new Float32Array(n); let b=0, m=0;
+      for(let i=0;i<n;i++){ b=(b+0.02*(Math.random()*2-1))*0.998; d[i]=b; m+=b; } m/=n; for(let i=0;i<n;i++) d[i]-=m;
+      const X=Math.round(sr*0.5), o=new Float32Array(n-X); for(let i=0;i<n-X;i++) o[i]=d[i]; for(let i=0;i<X;i++){ const a=i/X; o[i]=d[i]*a+d[n-X+i]*(1-a); }
+      return norm(o,0.8); },
+    noise(sr){ const n=sr*6, d=new Float32Array(n); for(let i=0;i<n;i++) d[i]=Math.random()*2-1; return d; } };
+  const gen=k=>C[k]||(C[k]=G[k](ctx.sampleRate));
+  function ir(sec){ const sr=ctx.sampleRate, n=Math.round(sr*sec), b=ctx.createBuffer(2,n,sr);
+    for(let c=0;c<2;c++){ const d=b.getChannelData(c); for(let i=0;i<n;i++) d[i]=(Math.random()*2-1)*Math.pow(1-i/n,2)*Math.exp(-i/sr*6)*0.5;
+      [0.009,0.016,0.024,0.037,0.052].forEach((et,k)=>{ const j=Math.round(et*sr)+c*9; if(j<n) d[j]+=(0.7-k*0.12)*(k%2?-1:1); }); } return b; }
+  function chain(key){ const c={key}; c.in=ctx.createGain(); c.in.gain.value=BASE[key];
+    c.lp=ctx.createBiquadFilter(); c.lp.type='lowpass'; c.lp.Q.value=0.5; c.pg=ctx.createGain(); c.send=ctx.createGain(); c.send.gain.value=key==='gas'?0.08:1;
+    c.in.connect(c.lp); c.lp.connect(c.pg); let last=c.pg;
+    if(ctx.createStereoPanner){ c.pan=ctx.createStereoPanner(); c.pan.pan.value=PAN[key]||0; c.pg.connect(c.pan); last=c.pan; }
+    last.connect(M.dry); last.connect(c.send); c.send.connect(M.wet); place(c,true); return c; }
+  function place(c,now){ const [g,f]=P[c.key][pos]; if(now){ c.pg.gain.value=g; c.lp.frequency.value=f; } else { const t=ctx.currentTime; c.pg.gain.setTargetAtTime(g,t,0.3); c.lp.frequency.setTargetAtTime(f,t,0.3); } }
+  function drop(c){ try{ c.in.disconnect(); c.send.disconnect(); (c.pan||c.pg).disconnect(); }catch(e){} }
+  function loop(k){ const s=ctx.createBufferSource(); s.buffer=buf(gen(k)); s.loop=true; return s; }
+  function fade(k,sec){ const x=LIVE[k]; if(!x) return; LIVE[k]=null; const t=ctx.currentTime; x.c.in.gain.cancelScheduledValues(t); x.c.in.gain.setValueAtTime(x.c.in.gain.value,t); x.c.in.gain.linearRampToValueAtTime(0,t+(sec||0.5));
+    if(x.timer) clearInterval(x.timer); setTimeout(()=>{ (x.srcs||[]).forEach(s=>{ try{ s.stop(); }catch(e){} }); drop(x.c); },(sec||0.5)*1000+200); }
+  function passCar(dest,t){ const dur=rnd(3.5,6), s=ctx.createBufferSource(), f=ctx.createBiquadFilter(), g=ctx.createGain();
+    s.buffer=buf(gen('noise')); f.type='bandpass'; f.Q.value=0.8; f.frequency.setValueAtTime(220,t); f.frequency.linearRampToValueAtTime(rnd(480,620),t+dur*0.5); f.frequency.linearRampToValueAtTime(240,t+dur);
+    g.gain.setValueAtTime(0,t); g.gain.linearRampToValueAtTime(rnd(0.35,0.6),t+dur*0.5); g.gain.linearRampToValueAtTime(0,t+dur);
+    s.connect(f); f.connect(g); g.connect(dest); s.start(t); s.stop(t+dur+0.05); }
+  function beep(dest,t,fr,dur){ const o=ctx.createOscillator(), g=ctx.createGain(); o.type='square'; o.frequency.value=fr;
+    g.gain.setValueAtTime(0,t); g.gain.linearRampToValueAtTime(0.5,t+0.003); g.gain.setValueAtTime(0.5,t+dur-0.004); g.gain.linearRampToValueAtTime(0,t+dur);
+    o.connect(g); g.connect(dest); o.start(t); o.stop(t+dur+0.01); }
+  function startCity(){ if(LIVE.city) return; const c=chain('city'), hp=ctx.createBiquadFilter(); hp.type='highpass'; hp.frequency.value=35; hp.connect(c.in);
+    const s=loop('city'); s.connect(hp); s.start(); let next=ctx.currentTime+rnd(2,5);
+    const timer=setInterval(()=>{ const until=ctx.currentTime+1.2; while(next<until){ passCar(c.in,next); next+=rnd(7,15); } },400);
+    LIVE.city={c,srcs:[s],timer}; L('start','city'); }
+  function startEngine(){ if(LIVE.engine) return; const c=chain('engine'), lp=ctx.createBiquadFilter(); lp.type='lowpass'; lp.frequency.value=2000; lp.Q.value=0.6; lp.connect(c.in);
+    const s=loop('engine'); s.connect(lp); s.start(); LIVE.engine={c,srcs:[s]}; L('start','engine'); }
+  function setFlow(n){ if(!n) return; if(!LIVE.flow){ const c=chain('flow'), bp=ctx.createBiquadFilter(); bp.type='bandpass'; bp.frequency.value=900; bp.Q.value=0.6; bp.connect(c.in);
+      const s=loop('flow'); s.connect(bp); c.in.gain.value=0; s.start(); LIVE.flow={c,srcs:[s]}; }
+    const g=BASE.flow*(n>=2?1.25:0.7); LIVE.flow.c.in.gain.setTargetAtTime(g,ctx.currentTime,0.8); L('flow',n); }
+  function conf(){   // 中身に sound が無い時は、中身から推し量る
+    if(S.sound) return S.sound;
+    const vt=v=>S.hotspots.some(h=>h.verbs.some(x=>x.v===v.v && v.re.test(typeof x.text==='string'?x.text:JSON.stringify(x.text||''))));
+    return { city:1, engine: vt({v:'音を聞く',re:/エンジンの低い音/})?1:0, flow: vt({v:'底の水を見る',re:/流れ込/})?1:0 }; }
+  const api={
+    log, get on(){ return !!ctx; }, get muted(){ return muted; },
+    init(){ try{ ctx=new (window.AudioContext||window.webkitAudioContext)(); }catch(e){ ctx=null; return; }
+      if(ctx.state==='suspended') ctx.resume();
+      M={}; M.comp=ctx.createDynamicsCompressor(); M.comp.threshold.value=-12; M.comp.knee.value=6; M.comp.ratio.value=4; M.comp.attack.value=0.004; M.comp.release.value=0.25;
+      M.master=ctx.createGain(); M.master.gain.value=0.8; M.dry=ctx.createGain(); M.wet=ctx.createGain(); M.wet.gain.value=WET[pos]; M.conv=ctx.createConvolver(); M.conv.buffer=ir(0.7);
+      M.dry.connect(M.comp); M.wet.connect(M.conv); M.conv.connect(M.comp); M.comp.connect(M.master); M.master.connect(ctx.destination);
+      const cf=conf(); L('init',cf); if(cf.city!==0) startCity(); if(cf.engine && !state.flags.engineOff) startEngine(); if(cf.flow) setFlow(cf.flow); },
+    pos(k){ const b= k==='arrival'?'arrival' : k===ENTER.to?'inside' : (k==='drone'||k==='basket'||k==='high')?'high' : ['N','E','S','W'].includes(k)?'around' : 'edge';
+      if(b===pos) return; pos=b; if(!ctx) return; M.wet.gain.setTargetAtTime(WET[b],ctx.currentTime,0.3); Object.values(LIVE).forEach(x=>x&&place(x.c,false)); L('pos',b); },
+    once(k){ if(!ctx) return; const c=chain(k), s=ctx.createBufferSource(); s.buffer=buf(gen(k)); s.connect(c.in); s.start(); s.onended=()=>setTimeout(()=>drop(c),1500); L('once',k); },
+    gas(lv){ if(!ctx) return; const c=chain('gas'), lp=ctx.createBiquadFilter(); lp.type='lowpass'; lp.frequency.value=6000; lp.connect(c.in);
+      const t0=ctx.currentTime+0.05; let t=t0;
+      if(lv<=0){ beep(lp,t,3100,0.07); } else { const iv=Math.max(0.2,2.4/(lv*1.15)); while(t<t0+2.6){ beep(lp,t,3100,0.09); t+=iv; } }
+      setTimeout(()=>drop(c),3500); L('gas',lv); },
+    flow(n){ if(ctx) setFlow(n); },
+    engineOff(){ const x=LIVE.engine; if(!ctx||!x) return; LIVE.engine=null; const t=ctx.currentTime, s=x.srcs[0];
+      s.playbackRate.setValueAtTime(1,t); s.playbackRate.linearRampToValueAtTime(0.5,t+0.75);
+      x.c.in.gain.cancelScheduledValues(t); x.c.in.gain.setValueAtTime(BASE.engine,t); x.c.in.gain.linearRampToValueAtTime(BASE.engine*0.7,t+0.35); x.c.in.gain.linearRampToValueAtTime(0,t+0.85);
+      try{ s.stop(t+0.9); }catch(e){} setTimeout(()=>drop(x.c),1200); L('engineOff'); },
+    event(e){ if(!ctx) return; const s=e.sound!==undefined?e.sound:({water1:{flow:1},water2:{flow:2},crack:'crack',collapse:'soil'})[e.id];
+      if(!s) return; if(typeof s==='string') api.once(s); else if(s.flow) setFlow(s.flow); },
+    verb(vb){ if(!ctx) return; let lv=vb.sound&&vb.sound.gas;
+      if(lv===undefined && /ガスを測る/.test(vb.v||'')){ const tx=typeof vb.text==='string'?vb.text:'', m=/(\d+(?:\.\d+)?)\s*(?:%LEL|ppm)/.exec(tx);   // 数字が大きいほど速く鳴る
+        lv= m ? Math.min(9,Math.max(2,Math.round(parseFloat(m[1])/2))) : 0; }
+      if(lv!==undefined) api.gas(lv); },
+    mute(on){ muted=on===undefined?!muted:on; if(ctx) M.master.gain.setTargetAtTime(muted?0:0.8,ctx.currentTime,0.1); L('mute',muted); return muted; },
+    end(){ if(!ctx) return; Object.keys(LIVE).forEach(k=>fade(k,1.5)); L('end'); } };
+  return api;
+})();
+function toggleSnd(){ const m=SND.mute(); $('sndB').textContent=m?'音 なし':'音 あり'; $('sndB').classList.toggle('off',m); }
+
+/* ---------- 自由に歩く（スマホ版） ----------
+   3Dの中を、目線の高さのまま歩ける。どこにいるか（到着位置・北側・縁…）は、
+   一番近い立ち位置で決める（調べられる物・写真は、今までどおり場所ごと）。
+   穴の縁から S.walk.line（m・初期値3）の線から先は、近づき方を決めてから。縁から S.walk.edge（m・初期値1.2）より内側が「陥没部の縁」。近づき方を決めるまでは線で止まり、
+   線にぶつかると近づき方を決める画面が出る。穴そのものには歩いて入れない */
+const FREE={ ready:false, key:'', hole:null, line:(S.walk&&S.walk.line)||3, edge:(S.walk&&S.walk.edge)||1.2, bounds:(S.walk&&S.walk.bounds)||{x0:-19,x1:19,z0:-19,z1:19}, lastAsk:0 };
+(function(){ const h=((SCENE_DATA.scene||{}).props||[]).find(o=>o.type==='sinkhole');
+  if(h) FREE.hole={cx:h.x||0, cz:h.z||0, r:(h.p&&h.p.r)||2.5}; })();
+function freeOn(){ return !!(state.free && FREE.ready && !state.view && !state.ended && !state.guided && state.at!==ENTER.to); }
+function syncFree(force){
+  if(!state.free) return;
+  const on=freeOn(), key=[on,state.approached].join('|');
+  document.body.classList.toggle('freewalk', on);
+  if(!force && key===FREE.key) return; FREE.key=key;
+  const H=FREE.hole, rings=[];
+  if(H){ rings.push({id:'', cx:H.cx, cz:H.cz, r:H.r+0.6});                         // 穴そのもの
+         if(!state.approached) rings.push({id:'line', cx:H.cx, cz:H.cz, r:H.r+FREE.line}); }   // 縁の線
+  post({freeWalk:{on, rings, bounds:FREE.bounds, eye:1.6}});
+  if(!on){ joyReset(); if(GYRO.on) toggleGyro(); }
+}
+function spotXZ(k){ const i=S.scene3d.spots[k]; const sp=(SCENE_DATA.spots||[])[i]; return sp?[sp.tgt[0],sp.tgt[2]]:null; }
+function walkZone(x,z){
+  if(!freeOn()) return;
+  const H=FREE.hole; let k=null;
+  if(H && Math.hypot(x-H.cx, z-H.cz) < H.r+FREE.edge && S.scene3d.spots.edge!=null) k='edge';
+  else { let best=1e9; Object.keys(S.scene3d.spots).forEach(key=>{ if(key==='edge'||key===ENTER.to) return; const p=spotXZ(key); if(!p) return;
+    const d=Math.hypot(x-p[0], z-p[1]); if(d<best){ best=d; k=key; } }); }
+  if(!k || k===state.at) return;
+  state.book.push({id:'mv|'+k+'|'+Date.now(), type:'act', where:state.at, target:'', verb:'移動', text:JP[k]+'へ（歩いて）', t:nowT()});
+  goSpot(k, true); renderBook();
+}
+function lineHit(id){
+  if(id!=='line' || state.approached || !freeOn()) return;
+  if($('decide').style.display==='block' || Date.now()-FREE.lastAsk<4000) return;
+  FREE.lastAsk=Date.now(); joyReset();
+  openDecide('approach', {text:'ここから先は陥没部の縁。どう近づくか。決めると線の内側へ歩いて入れる。'});
+}
+/* 左下のスティック */
+const JOY={ id:null, x:0, y:0, sent:'', raf:0, keys:{} };
+function joySend(){ const kx=(JOY.keys.r?1:0)-(JOY.keys.l?1:0), ky=(JOY.keys.f?1:0)-(JOY.keys.b?1:0);
+  const x=Math.max(-1,Math.min(1,JOY.x+kx)), y=Math.max(-1,Math.min(1,JOY.y+ky)), t=x.toFixed(2)+','+y.toFixed(2);
+  if(t!==JOY.sent){ JOY.sent=t; post({walkInput:{x,y}}); } }
+function joyReset(){ JOY.id=null; JOY.x=JOY.y=0; JOY.keys={}; const k=$('joyK'); if(k) k.style.transform=''; joySend(); }
+(function(){
+  const el=$('joy'), knob=$('joyK'), R=46;
+  function upd(e){ const r=el.getBoundingClientRect(); let dx=e.clientX-(r.left+r.width/2), dy=e.clientY-(r.top+r.height/2);
+    const d=Math.hypot(dx,dy); if(d>R){ dx=dx/d*R; dy=dy/d*R; }
+    knob.style.transform='translate('+dx+'px,'+dy+'px)'; JOY.x=dx/R; JOY.y=-dy/R; joySend(); }
+  el.addEventListener('pointerdown',e=>{ e.preventDefault(); JOY.id=e.pointerId; try{ el.setPointerCapture(e.pointerId); }catch(_){} upd(e); });
+  el.addEventListener('pointermove',e=>{ if(e.pointerId===JOY.id) upd(e); });
+  ['pointerup','pointercancel','lostpointercapture'].forEach(t=>el.addEventListener(t,e=>{ if(e.pointerId===JOY.id) joyReset(); }));
+  const map={ArrowUp:'f',w:'f',W:'f',ArrowDown:'b',s:'b',S:'b',ArrowLeft:'l',a:'l',A:'l',ArrowRight:'r',d:'r',D:'r'};
+  function key(e,dn){ if(!freeOn() || !map[e.key]) return; const t=e.target; if(t && (t.tagName==='INPUT'||t.tagName==='TEXTAREA'||t.isContentEditable)) return;
+    JOY.keys[map[e.key]]=dn; e.preventDefault(); joySend(); }
+  window.addEventListener('keydown',e=>key(e,true)); window.addEventListener('keyup',e=>key(e,false));
+})();
+/* 傾きで見回す（スマホのジャイロ） */
+const GYRO={ on:false, last:null, sent:0, got:false };
+function gyroEv(e){ GYRO.last={a:e.alpha, b:e.beta, g:e.gamma}; GYRO.got=true; }
+function gyroLoop(){ if(!GYRO.on) return; requestAnimationFrame(gyroLoop);
+  if(!GYRO.last || GYRO.last.a==null) return;
+  const s=(screen.orientation&&typeof screen.orientation.angle==='number')?screen.orientation.angle:(window.orientation||0);
+  post({orient:Object.assign({s}, GYRO.last)}); }
+function gyroSet(on){
+  GYRO.on=on; $('gyB').classList.toggle('on',on); $('gyB').textContent=on?'傾き：入':'傾きで見る';
+  post({gyro:on});
+  if(on){ GYRO.got=false; window.addEventListener('deviceorientation',gyroEv); requestAnimationFrame(gyroLoop);
+    setTimeout(()=>{ if(GYRO.on && !GYRO.got){ gyroSet(false); alert('この端末では、傾きの情報が取れませんでした。指でドラッグして見回してください。'); } },1800); }
+  else window.removeEventListener('deviceorientation',gyroEv);
+}
+function toggleGyro(){
+  if(GYRO.on){ gyroSet(false); return; }
+  const D=window.DeviceOrientationEvent;
+  if(D && typeof D.requestPermission==='function'){
+    D.requestPermission().then(r=>{ if(r==='granted') gyroSet(true); else alert('傾きを使うには「許可」を押してください。（設定を変えた時は、アプリを開き直す）'); })
+      .catch(()=>alert('傾きを使えませんでした。'));
+  } else gyroSet(true);
+}
+/* 決める画面・結果のカードなどが出ている間は歩かない（スティックを隠す） */
+setInterval(()=>{ if(!state.free) return;
+  const vis=id=>{ const e=$(id); return !!e && getComputedStyle(e).display!=='none'; };
+  const busy=['decide','occard','evcard','scan'].some(vis) || $('book').classList.contains('open') || ($('result').style.display==='block' && $('result').classList.contains('with-photo'));
+  if(busy!==document.body.classList.contains('fwbusy')){ document.body.classList.toggle('fwbusy',busy); if(busy) joyReset(); } },150);
+(function(){ if(window.DeviceOrientationEvent && window.matchMedia && matchMedia('(pointer:coarse)').matches) $('gyB').classList.add('can'); })();
+
+function start(mode){
+  state.mode=mode; state.hidden=(mode==='hidden'); state.guided=(mode==='guided'); state.step=0;
+  state.evOn=!state.guided && !!($('optev')&&$('optev').checked);
+  state.free=!state.guided && !!($('optfree')&&$('optfree').checked);
+  pickPattern(($('patSel')||{}).value); pickRandoms(); pickPhotoRandoms();
+  T0=Date.now(); if($('optclock').checked) document.body.classList.add('showclock');
+  state.sound=S.sound!==false && !!($('optsnd')&&$('optsnd').checked); if(state.sound){ SND.init(); if(SND.on) $('sndB').style.display=''; else state.sound=false; }
+  setInterval(()=>{ $('clockT').textContent=mmss(nowT()); evTick();
+    if(state.at===ENTER.to && !state.view && lastEntry()) $('where').textContent=JP[ENTER.to]+'　入って '+mmss(nowT()-lastEntry().t);
+    cueTick(); ocTimeTick(); }, 500);
+  $('intro').style.display='none'; mount3d(); renderBook(); renderMoves();
+  if(state.hidden){ $('decT').textContent='?'; }
+  if(state.guided){ document.body.classList.add('guided'); renderGuide(); }
+}
+</script>
+<script>if('serviceWorker' in navigator && location.protocol==='https:'){ window.addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{})); }</script>
+</body></html>

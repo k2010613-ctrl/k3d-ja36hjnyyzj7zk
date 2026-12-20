@@ -1,0 +1,484 @@
+<!DOCTYPE html>
+<html lang="ja"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>記録をまとめる</title><style>
+:root{ --bg:#0e1522; --panel:#141d2c; --panel2:#1b2638; --line:#27354a; --text:#e6edf6; --dim:#9fb0c5;
+  --acc:#f4a259; --acc2:#3a2a15; --ok:#5ec27a; --red:#e5484d; --yel:#e8b931; --obs:#8fa3bd;
+  --sans:"BIZ UDPGothic","Hiragino Sans","Noto Sans JP",sans-serif; }
+*{ box-sizing:border-box; }
+html,body{ margin:0; background:var(--bg); color:var(--text); font-family:var(--sans); font-size:16px; }
+.wrap{ max-width:1180px; margin:0 auto; padding:32px 24px 90px; }
+h1{ font-size:1.7rem; margin:0 0 6px; }
+.lead{ color:var(--dim); font-size:.95rem; margin:0 0 20px; line-height:1.9; }
+.drop{ display:block; padding:22px; border:2px dashed var(--line); border-radius:12px; text-align:center; background:var(--panel); cursor:pointer; }
+.drop:hover,.drop.on{ border-color:var(--acc); } .drop b{ display:block; margin-bottom:4px; } .drop span{ font-size:.85rem; color:var(--dim); }
+.tools{ margin:12px 0 0; display:flex; gap:8px; flex-wrap:wrap; }
+.btn{ padding:9px 18px; background:var(--panel2); color:var(--text); border:1px solid var(--line); border-radius:8px; font-family:var(--sans); font-size:.88rem; cursor:pointer; }
+.btn:hover{ border-color:var(--acc); }
+
+/* 見出しの帯 */
+.sec{ margin:30px 0 0; }
+.sec>h2{ font-size:1.25rem; margin:0 0 4px; display:flex; align-items:baseline; gap:10px; }
+.sec>h2 .no{ display:inline-flex; width:30px; height:30px; border-radius:50%; background:var(--acc); color:#1a1006; font-size:.95rem; align-items:center; justify-content:center; flex:0 0 30px; transform:translateY(4px); }
+.sec>.cap{ color:var(--dim); font-size:.88rem; margin:0 0 12px 40px; line-height:1.8; }
+.card{ background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:16px 20px; }
+
+/* ① 全体 */
+.over{ display:flex; gap:12px; flex-wrap:wrap; }
+.stat{ flex:1 1 160px; background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:14px 18px; }
+.stat .k{ font-size:.8rem; color:var(--dim); } .stat .v{ font-size:1.6rem; font-weight:700; margin-top:2px; } .stat .s{ font-size:.82rem; color:var(--dim); margin-top:2px; }
+.warn{ margin-top:12px; padding:10px 16px; border-left:4px solid var(--acc); background:var(--acc2); border-radius:6px; font-size:.9rem; line-height:1.8; }
+
+/* ② 分かれたところ */
+.item{ background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:14px 20px 12px; margin-bottom:12px; }
+.item.split{ border-left:4px solid var(--acc); }
+.ihead{ display:flex; align-items:baseline; gap:12px; flex-wrap:wrap; margin-bottom:8px; }
+.ihead h3{ margin:0; font-size:1.08rem; }
+.tagc{ font-size:.72rem; color:var(--dim); border:1px solid var(--line); border-radius:4px; padding:0 6px; }
+.ways{ font-size:.85rem; color:var(--acc); font-weight:600; } .ways.same{ color:var(--ok); }
+.grp{ display:grid; grid-template-columns:minmax(0,1fr) 150px; gap:6px 14px; align-items:center; padding:7px 0; border-top:1px solid var(--line); }
+.grp:first-of-type{ border-top:none; }
+.gtxt{ font-size:.98rem; line-height:1.7; white-space:pre-wrap; word-break:break-word; }
+.gwho{ display:flex; flex-direction:column; gap:4px; }
+.bar{ height:8px; background:var(--panel2); border-radius:4px; overflow:hidden; } .bar i{ display:block; height:100%; background:var(--acc); }
+.nums{ display:flex; gap:4px; flex-wrap:wrap; }
+.num{ white-space:nowrap; display:inline-flex; min-width:30px; height:24px; padding:0 7px; border-radius:12px; background:var(--panel2); border:1px solid var(--line); align-items:center; justify-content:center; font-size:.78rem; }
+.none{ font-size:.85rem; color:var(--dim); padding:6px 0 2px; border-top:1px solid var(--line); }
+details.more{ margin-top:6px; } details.more summary{ cursor:pointer; color:var(--dim); font-size:.84rem; }
+details.more summary:hover{ color:var(--acc); }
+.why{ display:flex; gap:10px; padding:7px 0 7px 4px; border-top:1px dashed var(--line); font-size:.86rem; line-height:1.8; }
+.why:first-of-type{ border-top:none; }
+.why .t{ flex:1; min-width:0; } .why b{ color:var(--dim); font-weight:400; }
+.why .w::before{ content:'なぜ　'; color:var(--acc); } .why .bs::before{ content:'根拠　'; color:var(--ok); } .why .uk::before{ content:'まだ見ていなかった　'; color:var(--dim); }
+.why .w,.why .bs,.why .uk{ display:block; } .why .uk{ color:var(--dim); font-size:.82rem; }
+.nobody{ color:var(--dim); font-size:.9rem; line-height:1.9; }
+
+/* 決めた項目の表 */
+table.dm{ border-collapse:collapse; font-size:.88rem; min-width:100%; }
+table.dm th, table.dm td{ padding:6px 8px; border-bottom:1px solid var(--line); text-align:center; vertical-align:middle; }
+table.dm th{ color:var(--dim); font-weight:400; font-size:.78rem; line-height:1.4; white-space:nowrap; }
+table.dm th b{ display:block; color:var(--text); font-size:.9rem; font-weight:700; }
+table.dm td.k, table.dm th.k{ text-align:left; white-space:nowrap; }
+table.dm tr.gh td{ text-align:left; color:var(--acc); font-size:.8rem; padding-top:12px; border-bottom:1px solid var(--line); }
+table.dm tr.tot td{ font-weight:700; border-bottom:none; padding-top:10px; }
+table.rp{ border-collapse:collapse; font-size:.86rem; width:100%; }
+table.rp th, table.rp td{ padding:7px 8px; border-bottom:1px solid var(--line); text-align:left; vertical-align:top; line-height:1.6; }
+table.rp th{ color:var(--dim); font-weight:400; font-size:.78rem; white-space:nowrap; }
+table.rp td.no{ white-space:nowrap; font-weight:700; }
+table.rp td.tm{ white-space:nowrap; color:var(--dim); font-size:.8rem; }
+table.rp td.na{ color:var(--dim); }
+table.dm td.c{ text-align:left; white-space:nowrap; color:var(--dim); font-size:.82rem; }
+.sq{ display:inline-block; width:26px; height:26px; border-radius:5px; border:2px solid var(--line); background:transparent; vertical-align:middle; padding:0; }
+button.sq{ cursor:pointer; background:var(--acc); border-color:var(--acc); }
+button.sq:hover,button.sq.sel{ outline:2px solid #fff; outline-offset:1px; }
+.sq.miss{ border:2px dashed var(--red); }
+.dm-lg{ display:flex; gap:18px; flex-wrap:wrap; font-size:.8rem; color:var(--dim); margin:10px 0 0; }
+.dm-lg .sq{ width:14px; height:14px; border-radius:3px; margin-right:5px; vertical-align:-2px; }
+.dm-lg .sq.on{ background:var(--acc); border-color:var(--acc); }
+.diff{ font-size:.8rem; white-space:nowrap; } .diff.up{ color:var(--acc); font-weight:700; } .diff.dn{ color:var(--dim); }
+.pair{ margin-bottom:14px; overflow-x:auto; }
+.pair h3{ margin:0 0 4px; font-size:1.05rem; }
+.pair .cnt2{ font-size:.92rem; color:var(--dim); margin:0 0 8px; } .pair .cnt2 b{ color:var(--text); font-size:1.1rem; }
+.pair .got{ margin:10px 0 0; padding:8px 14px; border-left:4px solid var(--red); background:var(--panel2); border-radius:6px; font-size:.9rem; line-height:1.8; }
+
+/* ③ 時間の帯 */
+.band{ position:relative; }
+.brow{ display:grid; grid-template-columns:62px minmax(0,1fr); align-items:center; height:42px; }
+.brow .who{ font-size:.86rem; color:var(--dim); }
+.track{ position:relative; height:100%; border-bottom:1px solid var(--line); }
+.track::after{ content:''; position:absolute; left:0; right:0; top:50%; border-top:1px solid var(--panel2); }
+.dot{ position:absolute; top:50%; width:13px; height:13px; margin:-6.5px 0 0 -6.5px; border-radius:50%; background:var(--obs); border:2px solid var(--panel); cursor:pointer; z-index:2; padding:0; }
+.dot.report{ background:#b59cf0; width:14px; height:14px; margin:-7px 0 0 -7px; border-radius:50%; }
+.dot.dec,.dot.coord{ background:var(--acc); width:16px; height:16px; margin:-8px 0 0 -8px; border-radius:3px; transform:rotate(45deg); }
+.dot.cue{ background:var(--red); width:12px; height:12px; margin:-6px 0 0 -6px; }
+.dot.event{ background:var(--red); width:17px; height:17px; margin:-8.5px 0 0 -8.5px; }
+.dot.resp{ background:var(--panel); border:3px solid var(--red); }
+.dot.act{ background:var(--panel); border:2px solid var(--obs); width:10px; height:10px; margin:-5px 0 0 -5px; }
+.dot.note{ background:var(--ok); width:10px; height:10px; margin:-5px 0 0 -5px; }
+.dot.outcome{ background:var(--yel); width:16px; height:16px; margin:-8px 0 0 -8px; border-radius:3px; }
+.dot:hover,.dot.sel{ outline:2px solid #fff; outline-offset:1px; z-index:3; }
+.edge{ position:absolute; top:4px; bottom:4px; width:0; border-left:2px dashed var(--ok); z-index:1; }
+.edge span{ position:absolute; top:-3px; left:3px; font-size:.68rem; color:var(--ok); white-space:nowrap; }
+.edge.in{ border-left-color:#6cb6ff; } .lg-edge.lg-in{ border-left-color:#6cb6ff !important; } .edge.in span{ color:#6cb6ff; top:auto; bottom:-3px; }
+table.ent td.lst{ font-size:.8rem; color:var(--dim); min-width:180px; }
+.axis{ display:grid; grid-template-columns:62px minmax(0,1fr); height:24px; }
+.axis .tk{ position:relative; }
+.axis .tk span{ position:absolute; top:4px; font-size:.72rem; color:var(--dim); transform:translateX(-50%); white-space:nowrap; }
+.axis .tk span:last-child{ transform:translateX(-100%); }
+.legend{ display:flex; gap:16px; flex-wrap:wrap; font-size:.8rem; color:var(--dim); margin:4px 0 10px 62px; }
+.legend i{ display:inline-block; vertical-align:-2px; margin-right:5px; }
+.lg-obs{ width:12px; height:12px; border-radius:50%; background:var(--obs); }
+.lg-dec{ width:11px; height:11px; background:var(--acc); transform:rotate(45deg); }
+.lg-rep{ width:11px; height:11px; border-radius:50%; background:#b59cf0; }
+.lg-ev{ width:13px; height:13px; border-radius:50%; background:var(--red); }
+.lg-resp{ width:12px; height:12px; border-radius:50%; border:3px solid var(--red); }
+.lg-act{ width:10px; height:10px; border-radius:50%; border:2px solid var(--obs); }
+.lg-oc{ width:12px; height:12px; border-radius:3px; background:var(--yel); }
+.oc{ background:var(--panel); border:1px solid var(--line); border-left:4px solid var(--yel); border-radius:12px; padding:14px 20px; margin-bottom:12px; }
+.oc h3{ margin:0 0 2px; font-size:1.05rem; } .oc .et{ color:var(--dim); font-size:.86rem; margin:0 0 10px; }
+.cue-y{ color:var(--ok); } .cue-n{ color:var(--red); }
+.lg-edge{ width:0; height:13px; border-left:2px dashed var(--ok); }
+.pick{ min-height:58px; margin-top:10px; padding:10px 16px; background:var(--panel2); border-radius:8px; font-size:.92rem; line-height:1.8; }
+.pick .pk{ color:var(--acc); font-size:.8rem; margin-right:8px; }
+.facts{ align-items:start; display:grid; grid-template-columns:repeat(auto-fit,minmax(300px,1fr)); gap:12px; margin-top:12px; }
+.facts .card h4{ margin:0 0 8px; font-size:.95rem; }
+.fl{ display:flex; gap:10px; padding:5px 0; border-top:1px solid var(--line); font-size:.88rem; line-height:1.7; align-items:flex-start; }
+.fl:first-of-type{ border-top:none; } .fl .t{ flex:1; min-width:0; }
+.notime{ color:var(--dim); font-size:.84rem; }
+
+/* ④ 見た物 */
+table.cov{ border-collapse:collapse; width:100%; font-size:.9rem; }
+table.cov th, table.cov td{ padding:7px 8px; border-bottom:1px solid var(--line); text-align:center; }
+table.cov th{ color:var(--dim); font-weight:400; font-size:.8rem; }
+table.cov th:first-child, table.cov td:first-child{ text-align:left; }
+table.cov .y{ color:var(--ok); font-size:1.05rem; } table.cov .n{ color:#4a5a70; }
+table.cov tr.zero td:first-child{ color:var(--red); font-weight:700; }
+table.cov tr.zero td:first-child::after{ content:'　全員見なかった'; font-size:.74rem; font-weight:400; }
+table.cov tr.few td:first-child{ color:var(--acc); }
+table.cov .tot{ font-weight:700; white-space:nowrap; }
+.cnt{ display:inline-block; width:60px; height:7px; background:var(--panel2); border-radius:4px; overflow:hidden; vertical-align:middle; margin-left:6px; } .cnt i{ display:block; height:100%; background:var(--ok); }
+
+/* ⑤ 状況の変化 */
+.ev{ background:var(--panel); border:1px solid var(--line); border-left:4px solid var(--red); border-radius:12px; padding:14px 20px; margin-bottom:12px; }
+.ev h3{ margin:0 0 2px; font-size:1.05rem; } .ev .et{ color:var(--dim); font-size:.86rem; margin:0 0 10px; }
+.resp{ display:flex; gap:8px; flex-wrap:wrap; margin-bottom:10px; }
+.rp{ padding:5px 12px; border-radius:16px; background:var(--panel2); border:1px solid var(--line); font-size:.86rem; } .rp b{ color:var(--acc); margin-left:4px; }
+table.evt{ border-collapse:collapse; width:100%; font-size:.86rem; }
+table.evt th, table.evt td{ padding:7px 8px; border-bottom:1px solid var(--line); text-align:left; vertical-align:top; line-height:1.7; }
+table.evt th{ color:var(--dim); font-weight:400; font-size:.78rem; white-space:nowrap; }
+.mk-y{ color:var(--ok); font-weight:700; } .mk-n{ color:var(--red); font-weight:700; } .mk-q{ color:var(--dim); }
+
+/* ⑥ 一人ずつ */
+details.per{ background:var(--panel); border:1px solid var(--line); border-radius:12px; margin-bottom:10px; }
+details.per>summary{ cursor:pointer; padding:12px 18px; font-size:.98rem; }
+details.per>summary span{ color:var(--dim); font-size:.84rem; margin-left:10px; }
+.perb{ padding:0 18px 14px; }
+.perb h4{ margin:14px 0 6px; font-size:.9rem; color:var(--acc); }
+.pl{ display:flex; gap:10px; padding:4px 0; font-size:.86rem; line-height:1.7; }
+.pl .n2{ flex:0 0 46px; color:var(--dim); font-variant-numeric:tabular-nums; }
+.pl.dec .n2,.pl.coord .n2{ color:var(--acc); } .pl.event .n2,.pl.resp .n2{ color:var(--red); } .pl.outcome .n2{ color:var(--yel); }
+.pl .t{ flex:1; min-width:0; }
+
+@media (max-width:640px){ .grp{ grid-template-columns:1fr; } .sec>.cap{ margin-left:0; } }
+@media print{
+  :root{ --bg:#fff; --panel:#fff; --panel2:#f1f3f5; --line:#ccd; --text:#000; --dim:#555; --acc2:#fff4e8; }
+  .drop,.tools{ display:none; } .item,.ev,.card,details.per,.stat{ break-inside:avoid; }
+  details.more{ display:block; } details.more>*{ display:block; } details.per[open]{ break-inside:auto; }
+}
+</style></head>
+<body><div class="wrap">
+<h1>記録をまとめる</h1>
+<p class="lead">各自が保存した「記録_○○.js」を読み込むと、全員の判断を並べます。<br>どこで分かれたか、いつ何をしたか、何を見なかったか。正解は出しません。話し合いの材料です。</p>
+<label class="drop" id="drop"><b>記録のファイルを選ぶ（複数まとめて）</b><span>「記録_01.js」「記録_02.js」…　ここにドラッグしても読み込めます</span><input type="file" id="pick" accept=".js" multiple hidden></label>
+<div class="tools"><button class="btn" onclick="window.print()">印刷する</button><button class="btn" onclick="clearAll()">読み込みを消す</button></div>
+<div id="out"></div></div>
+<script>
+let RECS=[];
+function RECORD(d){
+  if(RECS.some(x=>x.no===d.no && x.at===d.at)) return;               // 同じファイルを二度読んだ
+  let no=d.no; while(RECS.some(x=>x.no===no)) no=no+0.1;              // 番号がかぶったら 1.1, 1.2 …
+  d.no=Math.round(no*10)/10; RECS.push(d); RECS.sort((a,b)=>a.no-b.no); }
+const esc=s=>String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+const mm=t=>Math.floor((t||0)/60)+':'+String(Math.round(t||0)%60).padStart(2,'0');
+const norm=s=>String(s||'').replace(/[\s　]+/g,' ').trim();
+document.getElementById('pick').addEventListener('change',e=>read(e.target.files));
+const dz=document.getElementById('drop');
+['dragover','dragenter'].forEach(t=>dz.addEventListener(t,e=>{e.preventDefault();dz.classList.add('on');}));
+['dragleave','drop'].forEach(t=>dz.addEventListener(t,e=>{e.preventDefault();dz.classList.remove('on');}));
+dz.addEventListener('drop',e=>read(e.dataTransfer.files));
+function read(files){ let n=0; const total=files.length; if(!total) return; [...files].forEach(f=>{ const r=new FileReader();
+  r.onload=()=>{ try{ new Function('RECORD', r.result)(RECORD); }catch(err){ console.error(err); } if(++n===total) render(); }; r.readAsText(f,'utf-8'); }); }
+function clearAll(){ RECS=[]; render(); }
+const MODE_S={'順を追って進む':'1 順を追う','順番は自分で決める':'2 順番は自分で','やることも自分で見つける':'3 自分で見つける'};
+const modeS=m=>MODE_S[m]||m||'';
+/* その項目を決めたか。自分で見つける進み方は、書いたものの当てはめ（記録画面で付け替えた後）で見る */
+function decOf(r,id){
+  if(id==='approach'){ const v=r.approach||''; return {done:!!norm(v), v}; }
+  const x=(r.items||[]).find(i=>i.id===id); if(!x) return {done:false, v:''};
+  const done = ('covered' in x) ? (!!x.covered || (!/自分で見つける/.test(r.mode||'') && !!norm(x.v))) : !!norm(x.v);
+  return {done, v: x.v || (done?'（記録画面で、この項目に当てはめた）':''), why:x.why||''};
+}
+let CELLS=[];
+function showCell(btn){
+  const c=CELLS[+btn.dataset.c]; const box=document.getElementById(btn.dataset.out); if(!c||!box) return;
+  document.querySelectorAll('button.sq.sel').forEach(b=>b.classList.remove('sel')); btn.classList.add('sel');
+  box.innerHTML='<span class="pk">'+esc(c.who)+'</span><b>'+esc(c.k)+'</b><br><span style="white-space:pre-wrap">'+esc(c.v)+'</span>'+(c.why?'<br><span style="color:var(--dim)">なぜ：'+esc(c.why)+'</span>':'');
+}
+const cellBtn=(r,it,d,out,extra)=>{ CELLS.push({who:r.no+'番　'+modeS(r.mode), k:it.k, v:d.v, why:d.why}); return '<button class="sq '+(extra||'')+'" data-c="'+(CELLS.length-1)+'" data-out="'+out+'" onclick="showCell(this)" title="押すと中身"></button>'; };
+const nums=list=>'<span class="nums">'+list.map(n=>'<span class="num">'+n+'番</span>').join('')+'</span>';
+const secHead=(n,title,cap)=>'<div class="sec"><h2><span class="no">'+n+'</span>'+title+'</h2>'+(cap?'<p class="cap">'+cap+'</p>':'');
+
+/* 記録から、縁に着いた時刻・近づき方を決めた時刻を拾う（古い記録は null） */
+function marks(r){
+  const tl=r.timeline||[]; const hasT=tl.some(t=>typeof t.t==='number' && t.t>0);
+  const edge=tl.find(t=>t.where==='edge'); const ap=tl.find(t=>(t.type==='dec') && /近づ/.test(t.target||''));
+  return { hasT, edgeT: edge&&hasT ? edge.t : null, edgeN: edge?edge.n:null, apT: ap&&hasT ? ap.t : null };
+}
+
+function render(){
+  const out=document.getElementById('out');
+  if(!RECS.length){ out.innerHTML='<p class="lead" style="margin-top:24px">まだ読み込んでいません。</p>'; return; }
+  let html='';
+  const N=RECS.length;
+
+  /* ---------- ① 全体 ---------- */
+  const modes={}; RECS.forEach(r=>{ const m=r.mode||'（不明）'; (modes[m]=modes[m]||[]).push(r.no); });
+  const secs=RECS.map(r=>r.sec||0); const mixed=Object.keys(modes).length>1;
+  const dup=RECS.some(r=>String(r.no).includes('.'));
+  html+=secHead(1,'全体','');
+  html+='<div class="over">'
+    +'<div class="stat"><div class="k">人数</div><div class="v">'+N+'名</div><div class="s">'+RECS.map(r=>r.no+'番').join('・')+'</div></div>'
+    +'<div class="stat"><div class="k">進み方</div><div class="v" style="font-size:1.1rem;line-height:1.6;margin-top:6px">'+Object.keys(modes).map(m=>esc(m)+'　'+modes[m].length+'名').join('<br>')+'</div></div>'
+    +'<div class="stat"><div class="k">かかった時間</div><div class="v">'+Math.floor(Math.min(...secs)/60)+'〜'+Math.ceil(Math.max(...secs)/60)+'分</div><div class="s">開始から「救助活動に移る」まで</div></div>'
+    +'</div>';
+  if(mixed) html+='<div class="warn">進み方が混ざっています（'+Object.keys(modes).map(m=>esc(m)+'：'+modes[m].join('・')+'番').join('　')+'）。進み方で見えるものが違うので、比べる時は気をつけてください。</div>';
+  if(dup) html+='<div class="warn">番号がかぶった記録は、1.1、1.2 のように分けて並べています。同じ番号は同じ人の別の回として、「同じ人のくらべ」にも並べます。</div>';
+  const scen={}; RECS.forEach(r=>{ const k=r.id||'（不明）'; (scen[k]=scen[k]||[]).push(r.no); });
+  if(Object.keys(scen).length>1) html+='<div class="warn"><b>違う想定の記録が混ざっています</b>（'+Object.keys(scen).map(k=>esc(k)+'：'+scen[k].map(n=>n+'番').join('・')).join('　')+'）。調べられる物や写真が想定ごとに違うので、比べる時は想定ごとに分けて読み込んでください。</div>';
+  html+='</div>';
+
+  let SN=2; CELLS=[];
+  // 項目は全員の記録を合わせる（要救助者ごとの項目は、その人を見つけた記録にだけある）
+  const base=[], seenIt=new Set(); RECS.forEach(r=>(r.items||[]).forEach(i=>{ if(!seenIt.has(i.id)){ seenIt.add(i.id); base.push(i); } }));
+  const itemDefs=[{id:'approach',k:'縁へどう近づくか',coord:false,group:'_ap'}].concat(base.map(i=>({id:i.id,k:i.k,coord:i.coord,group:i.group||(i.coord?'request':'other'),gl:i.gl})));
+  const IT=itemDefs.length;
+  // 見出しは訓練の画面の「決定」と同じ（マニュアルの活動計画の見出し）。記録に見出しが無い古い記録は「その他」
+  const GL={_ap:'縁への近づき方',zone:'1　ゾーニング',entry:'2　進入方法',rescue:'3　救出方法',escape:'4　脱出方法',safety:'5　安全管理対策',request:'要請',other:'その他'};
+  itemDefs.forEach(it=>{ if(it.gl) GL[it.group]=it.gl; });   // 要救助者ごとの見出し。12-15：作成画面で見出しの名前を変えた時も、記録の名前で出す
+  const gOrder=Object.keys(GL).filter(g=>g!=='other'&&g!=='request'&&!/^vic_/.test(g)); itemDefs.forEach(it=>{ if(!gOrder.includes(it.group)&&!['other','request'].includes(it.group)) gOrder.splice(/^vic_/.test(it.group)?gOrder.indexOf('escape'):gOrder.length,0,it.group); }); gOrder.push('request','other');
+  const decCount=r=>itemDefs.filter(it=>decOf(r,it.id).done).length;
+  const grpRows=(fn)=>gOrder.map(g=>[GL[g]||g, itemDefs.filter(it=>it.group===g)])
+    .filter(g=>g[1].length).map(g=>fn(g[0],g[1])).join('');
+
+  /* ---------- 決めた項目（決めた・決めていない） ---------- */
+  html+=secHead(SN++,'決めた項目','塗りつぶし＝決めた、空白＝決めていない。塗りつぶしを押すと、決めた中身が出ます。自分で見つける進み方は、書いたものを記録画面で項目に当てはめた結果です。');
+  html+='<div class="card" style="overflow-x:auto"><table class="dm"><tr><th class="k">項目</th>'+RECS.map(r=>'<th><b>'+r.no+'番</b>'+esc(modeS(r.mode))+'</th>').join('')+'<th class="k">決めた人</th></tr>'
+    + grpRows((g,its)=>'<tr class="gh"><td colspan="'+(N+2)+'">'+g+'</td></tr>'+its.map(it=>{
+        const ds=RECS.map(r=>decOf(r,it.id)); const n=ds.filter(d=>d.done).length;
+        return '<tr><td class="k">'+esc(it.k)+'</td>'+RECS.map((r,i)=>'<td>'+(ds[i].done?cellBtn(r,it,ds[i],'dm-out'):'<span class="sq"></span>')+'</td>').join('')
+          +'<td class="c">'+n+'/'+N+'名<span class="cnt"><i style="width:'+Math.round(n/N*100)+'%"></i></span></td></tr>'; }).join(''))
+    +'<tr class="tot"><td class="k">決めた数</td>'+RECS.map(r=>'<td>'+decCount(r)+'/'+IT+'</td>').join('')+'<td></td></tr></table>'
+    +'<div class="dm-lg"><span><i class="sq on"></i>決めた</span><span><i class="sq"></i>決めていない</span></div>'
+    +'<div class="pick" id="dm-out"><span class="notime">塗りつぶしを押すと、ここに決めた中身が出ます。</span></div></div>';
+  html+='</div>';
+
+  /* ---------- 同じ人のくらべ（同じ番号で保存した記録を、やった順に） ---------- */
+  const people={}; RECS.forEach(r=>{ const k=Math.floor(r.no); (people[k]=people[k]||[]).push(r); });
+  const pairs=Object.keys(people).filter(k=>people[k].length>1).map(k=>people[k].slice().sort((a,b)=>String(a.at||'').localeCompare(String(b.at||''))||(a.no-b.no)));
+  if(pairs.length){
+    html+=secHead(SN++,'同じ人のくらべ','同じ番号で保存した記録を、やった順に並べます。赤い点線の空白＝その回では決めていなかったが、後の回で決めた項目。3→1の順でやると、自分に抜けていたものが見えます。');
+    html+=pairs.map((runs,pi)=>{
+      const out='pr-out-'+pi;
+      const D=runs.map(r=>itemDefs.map(it=>decOf(r,it.id)));
+      const later=(ri,ii)=>D.slice(ri+1).some(row=>row[ii].done);
+      const miss1=itemDefs.filter((it,ii)=>!D[0][ii].done && later(0,ii)).sort((a,b)=>gOrder.indexOf(a.group)-gOrder.indexOf(b.group));
+      return '<div class="card pair"><h3>'+Math.floor(runs[0].no)+'番の人</h3>'
+        +'<p class="cnt2">'+runs.map((r,ri)=>(ri+1)+'回目（'+esc(modeS(r.mode))+'）<b>'+decCount(r)+'/'+IT+'</b>').join('　→　')+'</p>'
+        +'<table class="dm"><tr><th class="k">項目</th>'+runs.map((r,ri)=>'<th><b>'+(ri+1)+'回目</b>'+esc(modeS(r.mode))+'<br>'+r.no+'番</th>').join('')+'<th class="k">違い</th></tr>'
+        + grpRows((g,its)=>'<tr class="gh"><td colspan="'+(runs.length+2)+'">'+g+'</td></tr>'+its.map(it=>{
+            const ii=itemDefs.indexOf(it); const row=D.map(d=>d[ii]);
+            const first=row[0].done, any=row.some(d=>d.done), last=row[row.length-1].done;
+            const diff=!first&&any?'<span class="diff up">後の回で決めた</span>':(first&&!last?'<span class="diff dn">後の回では決めていない</span>':'');
+            return '<tr><td class="k">'+esc(it.k)+'</td>'+runs.map((r,ri)=>'<td>'+(row[ri].done?cellBtn(r,it,row[ri],out):'<span class="sq '+(later(ri,ii)?'miss':'')+'"></span>')+'</td>').join('')+'<td class="c">'+diff+'</td></tr>'; }).join(''))
+        +'</table>'
+        +(miss1.length?'<div class="got">1回目では決めていなかった（'+miss1.length+'項目）：'+miss1.map(it=>esc(it.k)).join('、')+'</div>':'')
+        +'<div class="pick" id="'+out+'"><span class="notime">塗りつぶしを押すと、ここに決めた中身が出ます。</span></div></div>';
+    }).join('');
+    html+='</div>';
+  }
+
+  /* ---------- 分かれたところ ---------- */
+  const rows=itemDefs.map(it=>{
+    const per=RECS.map(r=>{
+      if(it.id==='approach'){ const v=r.approach||''; const tl=(r.timeline||[]).filter(t=>t.type==='dec'&&/近づ/.test(t.target||'')).pop();
+        return {no:r.no, v, why:'', based:tl&&tl.based||[], unknown:[]}; }
+      const x=(r.items||[]).find(i=>i.id===it.id)||{}; const d=decOf(r,it.id); return {no:r.no, v:d.done?d.v:'', why:x.why||'', based:x.based||[], unknown:x.unknown||[], done:d.done};
+    });
+    const done=per.filter(p=>it.id==='approach'?norm(p.v):p.done); const none=per.filter(p=>!(it.id==='approach'?norm(p.v):p.done)).map(p=>p.no);
+    const g={}; done.forEach(p=>{ const k=norm(p.v); (g[k]=g[k]||[]).push(p); });
+    const groups=Object.keys(g).map(k=>({v:g[k][0].v, list:g[k]})).sort((a,b)=>b.list.length-a.list.length);
+    return {it, per, done, none, groups};
+  });
+  const decided=rows.filter(r=>r.done.length).sort((a,b)=>(b.groups.length-a.groups.length)||(b.none.length-a.none.length));
+  const nobody=rows.filter(r=>!r.done.length);
+  html+=secHead(SN++,'どこで分かれたか','分かれた項目ほど上。同じ答えはまとめています。「なぜ・根拠を見る」で、一人ずつの理由と、決めた時にまだ見ていなかった物が出ます。');
+  html+=decided.map(r=>{
+    const split=r.groups.length>1;
+    return '<div class="item '+(split?'split':'')+'"><div class="ihead">'+(r.it.coord?'<span class="tagc">要請</span>':'')+'<h3>'+esc(r.it.k)+'</h3>'
+      +'<span class="ways '+(split?'':'same')+'">'+(split?r.groups.length+'通りに分かれた':'決めた人は全員おなじ')+'</span></div>'
+      + r.groups.map(gr=>'<div class="grp"><div class="gtxt">'+esc(gr.v)+'</div><div class="gwho"><div class="bar"><i style="width:'+Math.round(gr.list.length/N*100)+'%"></i></div>'+nums(gr.list.map(p=>p.no))+'</div></div>').join('')
+      + (r.none.length?'<div class="none">決めていない：'+r.none.map(n=>n+'番').join('・')+'</div>':'')
+      + (r.done.some(p=>p.why||p.based.length||p.unknown.length)
+          ? '<details class="more"><summary>なぜ・根拠を見る</summary>'+r.done.map(p=>'<div class="why"><span class="num">'+p.no+'番</span><span class="t">'
+              +(p.why?'<span class="w">'+esc(p.why)+'</span>':'')
+              +(p.based.length?'<span class="bs">'+p.based.map(esc).join('／')+'</span>':'')
+              +(p.unknown.length?'<span class="uk">'+p.unknown.map(esc).join('・')+'</span>':'')
+              +(!p.why&&!p.based.length&&!p.unknown.length?'<b>（書いていない）</b>':'')+'</span></div>').join('')+'</details>' : '')
+      +'</div>';
+  }).join('');
+  if(nobody.length) html+='<div class="card nobody">誰も決めなかった項目：'+nobody.map(r=>esc(r.it.k)).join('、')+'</div>';
+  html+='</div>';
+
+  /* ---------- 指揮本部への報告（新しい版の記録だけ。古い記録は欄がないだけ） ---------- */
+  if(RECS.some(r=>(r.reports||[]).length)){
+    const cell=v=>v?esc(v):'<span class="na">（書いていない）</span>';
+    const row=(r,p,lab)=>'<tr><td class="no">'+lab+'</td><td class="tm">'+esc(p.n||'')+'<br>'+mm(p.t)+(p.where?'　'+esc(p.where):'')+'</td><td>'+cell(p.life)+'</td><td>'+cell(p.act)+'</td><td>'+cell(p.ext)+'</td></tr>';
+    html+=secHead(SN++,'指揮本部への報告','最初の報告（第一報）を並べます。同じ現場を見て、何を、どれくらいと見たか。2回目以降は下で開けます。');
+    html+='<div class="card" style="overflow-x:auto"><table class="rp"><tr><th>番号</th><th>いつ</th><th>人命</th><th>活動</th><th>拡大</th></tr>'
+      + RECS.map(r=>{ const rp=r.reports; if(!rp) return '<tr><td class="no">'+r.no+'番</td><td class="na" colspan="4">報告の欄がない（前の版で保存した記録）</td></tr>';
+          if(!rp.length) return '<tr><td class="no">'+r.no+'番</td><td class="na" colspan="4">報告していない</td></tr>';
+          return row(r,rp[0],r.no+'番'); }).join('')
+      + '</table>';
+    const later=RECS.filter(r=>(r.reports||[]).length>1);
+    if(later.length) html+='<details class="more" style="margin-top:10px"><summary>2回目以降の報告を見る</summary><table class="rp"><tr><th>番号</th><th>いつ</th><th>人命</th><th>活動</th><th>拡大</th></tr>'
+      + later.map(r=>r.reports.slice(1).map(p=>row(r,p,r.no+'番')).join('')).join('')+'</table></details>';
+    html+='</div></div>';
+  }
+
+  /* ---------- ③ 時間の帯 ---------- */
+  const M=RECS.map(marks);
+  const timed=RECS.filter((r,i)=>M[i].hasT);
+  html+=secHead(SN++,'いつ、何をしたか','横が開始からの時間。点を押すと中身が出ます。緑の点線は縁に着いた時'+(RECS.some(r=>(r.entries||[]).length)?'、青の点線は穴に入った時':'')+'。');
+  if(timed.length){
+    const maxT=Math.max(60,...timed.flatMap(r=>(r.timeline||[]).map(t=>t.t||0)),...timed.map(r=>r.sec||0));
+    const span=Math.ceil(maxT/60)*60; const step=span>1200?300:span>600?120:60;
+    const X=t=>(Math.min(t,span)/span*98+1).toFixed(2)+'%';
+    html+='<div class="card"><div class="legend"><span><i class="lg-obs"></i>調べた・見た</span><span><i class="lg-dec"></i>決めた・要請した</span><span><i class="lg-rep"></i>報告した</span><span><i class="lg-ev"></i>状況付与</span><span><i class="lg-resp"></i>変化への対応</span><span><i class="lg-oc"></i>結果</span><span><i class="lg-act"></i>移動・退避など</span><span><i class="lg-edge"></i>縁に着いた</span>'+(RECS.some(r=>(r.entries||[]).length)?'<span><i class="lg-edge lg-in"></i>穴に入った</span>':'')+'</div><div class="band">';
+    html+=RECS.map((r,i)=>{
+      if(!M[i].hasT) return '<div class="brow"><div class="who">'+r.no+'番</div><div class="track"><span class="notime" style="position:absolute;left:8px;top:11px">この記録には時刻が入っていない（古い版）</span></div></div>';
+      const dots=(r.timeline||[]).map((t,j)=>'<button class="dot '+esc(t.type||'')+'" style="left:'+X(t.t||0)+'" data-r="'+i+'" data-j="'+j+'" title="'+mm(t.t)+'　'+esc([t.target,t.verb].filter(Boolean).join(' '))+'"></button>').join('');
+      const edge=(M[i].edgeT!=null?'<div class="edge" style="left:'+X(M[i].edgeT)+'"><span>縁 '+mm(M[i].edgeT)+'</span></div>':'')
+        +(r.entries||[]).map(e=>'<div class="edge in" style="left:'+X(e.sec)+'"><span>穴へ '+mm(e.sec)+'</span></div>').join('');
+      return '<div class="brow"><div class="who">'+r.no+'番</div><div class="track">'+edge+dots+'</div></div>';
+    }).join('');
+    let tk=''; for(let s=0;s<=span;s+=step) tk+='<span style="left:'+X(s)+'">'+(s/60)+'分</span>';
+    html+='<div class="axis"><div></div><div class="tk">'+tk+'</div></div></div>';
+    html+='<div class="pick" id="pick-out"><span class="pk">点を押すと、ここに出ます</span></div></div>';
+  } else {
+    html+='<div class="card notime">読み込んだ記録に時刻が入っていないので、帯は出せません（古い版で保存された記録）。下の「一人ずつ」で順番は見られます。</div>';
+  }
+  // 帯の下：比べやすい事実
+  const first=RECS.map(r=>{ const t=(r.timeline||[]).find(x=>!(x.type==='act' && (!x.target || /移動|映像/.test(x.verb||'')))); const lab=t?((t.target==='決めた'||t.target==='調整'||t.target==='要請')?t.target+'：'+norm(t.text).slice(0,24):[t.target,t.verb].filter(Boolean).join('　')):(r.first||''); return {no:r.no, v:lab}; });
+  const fg={}; first.forEach(f=>{ const k=norm(f.v)||'（なし）'; (fg[k]=fg[k]||[]).push(f.no); });
+  const before=RECS.map((r,i)=>{ const en=M[i].edgeN; const tl=r.timeline||[];
+    const list=tl.filter(t=>(t.type==='dec'||t.type==='coord') && !/近づ/.test(t.target||'') && (en==null || t.n<en)).map(t=>t.target==='決めた'||t.target==='調整'||t.target==='要請'?norm(t.text).slice(0,20):t.target);
+    return {no:r.no, list:[...new Set(list)], reached:en!=null}; });
+  html+='<div class="facts">'
+    +'<div class="card"><h4>最初の一手</h4>'+Object.keys(fg).sort((a,b)=>fg[b].length-fg[a].length).map(k=>'<div class="fl"><span class="t">'+esc(k)+'</span>'+nums(fg[k])+'</div>').join('')+'</div>'
+    +'<div class="card"><h4>縁に着く前に決めたこと</h4>'+before.map(b=>'<div class="fl"><span class="num">'+b.no+'番</span><span class="t">'+(b.reached?(b.list.length?b.list.map(esc).join('、'):'<span class="notime">なし（縁を見てから決めた）</span>'):'<span class="notime">縁には行っていない'+(b.list.length?'（決めたこと：'+b.list.map(esc).join('、')+'）':'')+'</span>')+'</span></div>').join('')+'</div>'
+    +'</div>';
+  html+='</div>';
+
+  /* ---------- ④ 見た物・見なかった物 ---------- */
+  const allObj=[...new Set(RECS.flatMap(r=>[...(r.seen||[]),...(r.unseen||[])]))];
+  const objRows=allObj.map(o=>({o, on:RECS.map(r=>(r.seen||[]).includes(o))})).map(x=>Object.assign(x,{tot:x.on.filter(Boolean).length})).sort((a,b)=>a.tot-b.tot);
+  html+=secHead(SN++,'見た物・見なかった物','見た人が少ない物ほど上。○＝自分で触って調べた（写真も含む）。見なかった物は、見る必要がなかったか、見落としか。');
+  html+='<div class="card" style="overflow-x:auto"><table class="cov"><tr><th>物</th>'+RECS.map(r=>'<th>'+r.no+'番</th>').join('')+'<th>見た人</th></tr>'
+    + objRows.map(x=>'<tr class="'+(x.tot===0?'zero':x.tot<=N/2?'few':'')+'"><td>'+esc(x.o)+'</td>'+x.on.map(on=>'<td class="'+(on?'y':'n')+'">'+(on?'○':'－')+'</td>').join('')
+        +'<td class="tot">'+x.tot+'/'+N+'<span class="cnt"><i style="width:'+Math.round(x.tot/N*100)+'%"></i></span></td></tr>').join('')
+    + '</table></div></div>';
+
+  /* ---------- 穴に入った時（S.enter のある想定だけ） ---------- */
+  if(RECS.some(r=>Array.isArray(r.entries))){
+    const ER=RECS.filter(r=>Array.isArray(r.entries));
+    const inN=ER.filter(r=>r.entries.length).length;
+    const st=r=>(r.pattern?'ケース '+r.pattern:'')+Object.entries(r.randoms||{}).map(([k,v])=>'・'+k+' '+v).join('');
+    const sts=[...new Set(ER.map(st))];
+    html+=secHead(SN++,'穴に入った時','入る前に何を決めていたか、中で何を確かめたか、入った後に何を決め直したか。');
+    html+='<div class="over"><div class="stat"><div class="k">穴に入った</div><div class="v">'+inN+'/'+ER.length+'名</div><div class="s">'+ER.filter(r=>!r.entries.length).map(r=>r.no+'番').join('・')+(ER.some(r=>!r.entries.length)?'は入っていない':'全員入った')+'</div></div>'
+      +'<div class="stat"><div class="k">入る時に、決めていない項目があった</div><div class="v">'+ER.filter(r=>r.entries.length && r.entries[0].missing.length).length+'名</div><div class="s">1回目に入った時</div></div>'
+      +(ER.some(r=>r.entries.some(e=>e.cue))?'<div class="stat"><div class="k">脱出方法を決めずに入った</div><div class="v">'+ER.filter(r=>r.entries.some(e=>e.cue && !e.cue.escape)).length+'名</div><div class="s">中で変化が起きた時、決めていなかった</div></div>':'')
+      +'<div class="stat"><div class="k">入った後に決め直した</div><div class="v">'+ER.filter(r=>r.entries.some(e=>(e.later||[]).length)).length+'名</div><div class="s">入った後に決めた・決め直した項目がある</div></div></div>';
+    if(sts.length>1) html+='<div class="warn">ケース・毎回かわる物の番号がそろっていません（'+ER.map(r=>r.no+'番：'+esc(st(r))).join('　')+'）。中で分かることが人によって違います。</div>';
+    html+='<div class="card" style="overflow-x:auto;margin-top:12px"><table class="evt ent"><tr><th>番号</th><th>入った時</th><th>入り方</th><th>入る時に決めていなかった</th><th>中で確かめた</th>'+(ER.some(r=>r.entries.some(e=>e.cue))?'<th>中で変化が起きた時</th>':'')+'<th>入った後に決めた・決め直した</th></tr>'
+      + ER.map(r=>{ if(!r.entries.length) return '<tr><td><span class="num">'+r.no+'番</span></td><td colspan="'+(ER.some(r=>r.entries.some(e=>e.cue))?6:5)+'"><span class="mk-q">入っていない</span>'+(st(r)?'　<span style="color:var(--dim)">'+esc(st(r))+'</span>':'')+'</td></tr>';
+          return r.entries.map((e,k)=>'<tr><td>'+(k?'':'<span class="num">'+r.no+'番</span>')+'</td>'
+            +'<td>'+(r.entries.length>1?(k+1)+'回目<br>':'')+mm(e.sec)+'<br><span style="color:var(--dim)">中に '+mm(e.stay)+(e.out==null?'（入ったまま）':'')+'</span>'+(k||!st(r)?'':'<br><span style="color:var(--dim)">'+esc(st(r))+'</span>')+'</td>'
+            +'<td>'+esc(e.how||'')+'</td>'
+            +'<td>'+(e.missing.length?e.missing.map(esc).join('<br>'):'<span class="mk-y">全部決めていた</span>')+'</td>'
+            +'<td class="lst">'+(e.seen.length?e.seen.length+'つ：'+e.seen.map(esc).join('、'):'<span class="mk-q">何も確かめていない</span>')+((e.acts||[]).length?'<br>した：'+e.acts.map(esc).join('／'):'')+((e.events||[]).length?'<br>中で変化：'+e.events.map(esc).join('・'):'')+'</td>'
+            +(ER.some(r=>r.entries.some(e=>e.cue))?'<td class="lst">'+(e.cue?'<b style="color:var(--text);font-weight:400">'+esc(e.cue.label)+'　'+mm(e.cue.sec)+'</b><br>'+esc(e.cue.choice)
+                +(e.cue.choice==='出た'?(e.cue.escape?'<br><span class="mk-y">決めていた脱出方法で</span>：'+esc(e.cue.escape.split('\n')[0]):'<br><span class="mk-n">脱出方法を決めていなかった</span><br>その場で：'+esc(e.cue.how)):'')
+                +(e.cue.choice!=='出た'?'<br>脱出方法：'+(e.cue.escape?esc(e.cue.escape.split('\n')[0]):'<span class="mk-n">決めていなかった</span>'):'')
+                +(e.cue.inTrigger===null?'':'<br>退避の基準に'+(e.cue.inTrigger?'入っていた':'入っていなかった')):'<span class="mk-q">'+(r.entries.some(x=>x.cue)?'－':'起きる前に出た・終えた')+'</span>')+'</td>':'')
+            +'<td class="lst">'+((e.later||[]).length?e.later.map(x=>'<b style="color:var(--text);font-weight:400">'+esc(x.k)+'</b> → '+esc(x.v)).join('<br>'):'－')+'</td></tr>').join(''); }).join('')
+      +'</table></div></div>';
+  }
+
+  /* ---------- ⑤ 状況の変化と対応 ---------- */
+  const evIds=[]; RECS.forEach(r=>(r.events||[]).forEach(e=>{ if(!evIds.some(x=>x.id===e.id)) evIds.push({id:e.id,label:e.label,text:e.text}); }));
+  if(evIds.length){
+    html+=secHead(SN++,'状況が変わった時','同じ変化を全員に付与した。その時どこにいて、どう対応したか。退避の基準にこの変化が入っていたか（言葉で照らしただけ）。');
+    html+=evIds.map(ev=>{
+      const rs=RECS.map(r=>({no:r.no,e:(r.events||[]).find(x=>x.id===ev.id)}));
+      const got=rs.filter(x=>x.e), miss=rs.filter(x=>!x.e).map(x=>x.no);
+      const cnt={}; got.forEach(x=>{ const k=x.e.resp&&x.e.resp.length?x.e.resp[x.e.resp.length-1].v:'対応を決めていない'; (cnt[k]=cnt[k]||[]).push(x.no); });
+      const inT=got.filter(x=>x.e.inTrigger===true).length;
+      return '<div class="ev"><h3>'+esc(ev.label)+'</h3><p class="et">'+esc(ev.text)+'</p>'
+        +'<div class="resp">'+Object.keys(cnt).map(k=>'<span class="rp">'+esc(k)+'<b>'+cnt[k].length+'名</b>　'+cnt[k].map(n=>n+'番').join('・')+'</span>').join('')
+        +'<span class="rp">退避の基準に入っていた<b>'+inT+'/'+got.length+'名</b></span></div>'
+        +'<div style="overflow-x:auto"><table class="evt"><tr><th>番号</th><th>その時</th><th>対応</th><th>基準</th><th>誰が何で気づく</th></tr>'
+        + got.map(x=>{ const e=x.e; const resp=e.resp&&e.resp.length?e.resp.map(a=>esc(a.v)+(a.why?'<br><span style="color:var(--dim)">'+esc(a.why)+'</span>':'')).join('<br>'):'<span class="mk-q">決めていない</span>';
+            const mk=e.inTrigger===true?'<span class="mk-y">○</span>':e.inTrigger===false?'<span class="mk-n">×</span>':'<span class="mk-q">－</span>';
+            return '<tr><td><span class="num">'+x.no+'番</span></td><td>'+mm(e.sec)+'<br><span style="color:var(--dim)">'+esc(e.where||'')+(e.doing?'・'+esc(e.doing)+'の後':'')+'</span></td>'
+              +'<td>'+resp+((e.retreat||[]).length?'<br><span style="color:var(--dim)">'+e.retreat.map(esc).join('／')+'</span>':'')+(()=>{ const rd=e.redo||[], ag=rd.filter(a=>a.again===true), nw=rd.filter(a=>a.again!==true);
+                  return (ag.length?'<br><span style="color:var(--dim)">決め直した：'+ag.map(a=>esc(a.k)).join('、')+'</span>':'')
+                    +(nw.length?'<br><span style="color:var(--dim)">その後に決めた：'+nw.map(a=>esc(a.k)).join('、')+'</span>':''); })()+'</td>'
+              +'<td>'+mk+'</td><td>'+(e.who===null||e.who===undefined?'<span class="mk-q">（この変化では聞かない）</span>':esc(e.who||'（書いていない）'))+'</td></tr>'; }).join('')
+        + '</table></div>'
+        + (miss.length?'<div class="none" style="border:none">この変化を受けていない：'+miss.map(n=>n+'番').join('・')+'</div>':'')
+        +'</div>';
+    }).join('');
+    html+='</div>';
+  }
+
+  /* ---------- ⑥ 一人ずつ ---------- */
+  /* ---------- 結果が返った場面 ---------- */
+  const ocIds=[]; RECS.forEach(r=>(r.outcomes||[]).forEach(o=>{ if(!ocIds.some(x=>x.id===o.id)) ocIds.push({id:o.id,label:o.label,text:o.text}); }));
+  const hasOc=RECS.some(r=>Array.isArray(r.outcomes));
+  if(ocIds.length || hasOc){
+    html+=secHead(SN++,'結果が返った場面','行動に現場が応えた場面（その行動をした人にだけ起きる）。判定ではない。その時どこで何をしていたか、見れば分かった手がかりを見ていたか、その後どうしたか。');
+    if(!ocIds.length) html+='<div class="card nobody">結果が返った人はいない。</div>';
+    html+=ocIds.map(oc=>{
+      const got=RECS.map(r=>({no:r.no,o:(r.outcomes||[]).find(x=>x.id===oc.id)})).filter(x=>x.o);
+      const none=RECS.filter(r=>Array.isArray(r.outcomes) && !(r.outcomes||[]).some(x=>x.id===oc.id)).map(r=>r.no);
+      return '<div class="oc"><h3>'+esc(oc.label)+'</h3><p class="et">'+esc(oc.text)+'</p>'
+        +'<div class="resp"><span class="rp">起きた<b>'+got.length+'名</b>　'+got.map(x=>x.no+'番').join('・')+'</span>'+(none.length?'<span class="rp">起きなかった<b>'+none.length+'名</b>　'+none.map(n=>n+'番').join('・')+'</span>':'')+'</div>'
+        +(got.length?'<div style="overflow-x:auto"><table class="evt"><tr><th>番号</th><th>その時</th><th>近づき方</th><th>見れば分かった手がかり</th><th>基準</th><th>その後</th></tr>'
+          + got.map(x=>{ const o=x.o; const mk=o.inTrigger===true?'<span class="mk-y">○</span>':o.inTrigger===false?'<span class="mk-n">×</span>':'<span class="mk-q">－</span>';
+              const cues=(o.cues||[]).length?o.cues.map(c=>'<span class="'+(c.seen?'cue-y':'cue-n')+'">'+(c.seen?'○':'－')+'</span> '+esc(c.name)).join('<br>'):'<span class="mk-q">（設定なし）</span>';
+              return '<tr><td><span class="num">'+x.no+'番</span></td><td>'+mm(o.sec)+'<br><span style="color:var(--dim)">'+esc(o.where||'')+(o.doing?'・'+esc(o.doing)+'の後':'')+'</span></td>'
+                +'<td>'+esc(o.approach||'')+'</td><td>'+cues+'</td><td>'+mk+'</td><td>'+esc(o.resp||'（選んでいない）')+'</td></tr>'; }).join('')
+          +'</table></div>':'')
+        +'</div>';
+    }).join('');
+    html+='</div>';
+  }
+
+  html+=secHead(SN++,'一人ずつ','押すと開きます。決めたことと、調べた順番。');
+  html+=RECS.map(r=>{
+    const its=(r.items||[]).filter(i=>decOf(r,i.id).done).map(i=>Object.assign({},i,{v:decOf(r,i.id).v}));
+    const tl=r.timeline||[];
+    return '<details class="per"><summary><b>'+r.no+'番</b><span>'+esc(r.mode||'')+'　'+Math.floor((r.sec||0)/60)+'分　決めた項目 '+decCount(r)+'/'+IT+'</span></summary><div class="perb">'
+      +(r.approach?'<h4>縁へどう近づくか</h4><div class="pl"><span class="t">'+esc(r.approach)+'</span></div>':'')
+      +'<h4>決めたこと</h4>'+(its.length?its.map(i=>'<div class="pl"><span class="n2">'+(i.coord?'要請':'')+'</span><span class="t"><b>'+esc(i.k)+'</b>　'+esc(i.v)+(i.why?'<br><span style="color:var(--dim)">なぜ：'+esc(i.why)+'</span>':'')+'</span></div>').join(''):'<div class="pl notime">なし</div>')
+      +'<h4>流れ</h4>'+(tl.length?tl.map(t=>{ const head=(t.target!=null||t.verb!=null)?[t.target,t.verb].filter(Boolean).join('　'):(t.label||'');
+          const isD=['dec','coord','ask','note','event','resp','outcome','report'].includes(t.type); const body=isD?(t.text||t.value||''):((!t.target&&!t.verb&&!t.label)?(t.text||''):'');
+          return '<div class="pl '+esc(t.type||'')+'"><span class="n2">'+(typeof t.t==='number'&&M[RECS.indexOf(r)].hasT?mm(t.t):(t.n||''))+'</span><span class="t">'+esc(head)+(body?' → '+esc(body):'')+'</span></div>'; }).join('')
+        :'<div class="pl notime">この記録には流れが入っていない（古い版で保存された記録）。</div>')
+      +'</div></details>';
+  }).join('');
+  html+='</div>';
+
+  out.innerHTML=html;
+  out.querySelectorAll('.dot').forEach(d=>d.addEventListener('click',()=>{
+    out.querySelectorAll('.dot.sel').forEach(x=>x.classList.remove('sel')); d.classList.add('sel');
+    const r=RECS[+d.dataset.r], t=r.timeline[+d.dataset.j];
+    const head=[t.target,t.verb].filter(Boolean).join('　')||t.label||'';
+    const kind={obs:'調べた',dec:'決めた',coord:'要請した',ask:'聞いた',event:'状況付与',resp:'変化への対応',act:'行動',note:'書き留め',outcome:'結果',report:'報告'}[t.type]||'';
+    document.getElementById('pick-out').innerHTML='<span class="pk">'+r.no+'番　'+mm(t.t)+'　'+kind+'</span><b>'+esc(head)+'</b>'+(t.text?'<br>'+esc(t.text):'')
+      +(t.based&&t.based.length?'<br><span style="color:var(--ok);font-size:.84rem">根拠：'+t.based.map(esc).join('／')+'</span>':'');
+  }));
+}
+render();
+</script>
+</body></html>
